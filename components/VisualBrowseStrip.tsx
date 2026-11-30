@@ -84,7 +84,7 @@ export default function VisualBrowseStrip({ gender, onSelectImage }: Props) {
   if (images.length === 0) return null;
 
   return (
-    <div className="relative bg-white">
+    <div className="relative">
       {/* Section label */}
       <div className="flex items-center justify-between px-4 pt-5 pb-2">
         <p className="font-sans font-bold lowercase text-dark" style={{ fontSize: "13px", letterSpacing: "0.02em" }}>
@@ -99,11 +99,12 @@ export default function VisualBrowseStrip({ gender, onSelectImage }: Props) {
       <div
         ref={scrollRef}
         className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-5"
-        style={{ WebkitOverflowScrolling: "touch" }}
+        style={{ touchAction: "pan-x" }}
         onMouseEnter={() => { pausedRef.current = true; }}
         onMouseLeave={() => { pausedRef.current = false; }}
-        onTouchStart={() => { pausedRef.current = true; }}
-        onTouchEnd={() => { pausedRef.current = false; }}
+        onPointerDown={() => { pausedRef.current = true; }}
+        onPointerUp={() => { pausedRef.current = false; }}
+        onPointerLeave={() => { pausedRef.current = false; }}
       >
         {images.map((image) => (
           <button
