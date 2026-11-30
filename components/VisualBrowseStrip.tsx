@@ -277,6 +277,10 @@ export function BrowseImageModal({
         <TryOnModal
           referenceImageUrl={image.image_url}
           onClose={() => setTryOnOpen(false)}
+          onMatch={() => {
+            setTryOnOpen(false);
+            onMatch(image);
+          }}
         />
       )}
     </div>

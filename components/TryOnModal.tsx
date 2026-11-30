@@ -5,9 +5,11 @@ import { useEffect, useRef, useState } from "react";
 type Props = {
   referenceImageUrl: string;
   onClose: () => void;
+  /** Called when user wants to proceed from the try-on result to matching the style (shelf items). */
+  onMatch?: () => void;
 };
 
-export default function TryOnModal({ referenceImageUrl, onClose }: Props) {
+export default function TryOnModal({ referenceImageUrl, onClose, onMatch }: Props) {
   const [selfiePreview, setSelfiePreview] = useState<string | null>(null);
   const [hairPrompt, setHairPrompt] = useState<string>("");
   const [loading, setLoading] = useState(false);
@@ -221,35 +223,49 @@ export default function TryOnModal({ referenceImageUrl, onClose }: Props) {
             onChange={handleFileChange}
           />
 
+          {/* Primary CTA: match the style once a result is ready */}
+          {resultUrl && onMatch && (
+            <button
+              type="button"
+              onClick={() => { onClose(); onMatch(); }}
+              className="mt-4 w-full bg-dark py-3.5 font-sans font-bold lowercase text-white transition-colors hover:bg-[#333]"
+              style={{ fontSize: "14px" }}
+            >
+              match this style →
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleGenerate}
             disabled={!selfiePreview || loading}
-            className="mt-4 w-full bg-dark py-3.5 font-sans font-bold lowercase text-white transition-colors hover:bg-[#333] disabled:opacity-50"
+            className="mt-2 w-full border border-dark py-3 font-sans font-bold lowercase text-dark transition-colors hover:bg-dark/5 disabled:opacity-50"
             style={{ fontSize: "14px" }}
           >
-            {loading ? "generating preview..." : resultUrl ? "regenerate →" : "generate preview →"}
+            {loading ? "generating preview..." : resultUrl ? "regenerate" : "generate preview →"}
           </button>
 
           {resultUrl && (
             <button
               type="button"
               onClick={resetSelfie}
-              className="mt-2 w-full border border-dark py-3 font-sans font-bold lowercase text-dark transition-colors hover:bg-dark/5"
-              style={{ fontSize: "14px" }}
+              className="mt-2 w-full py-2 font-mono lowercase text-dark/40"
+              style={{ fontSize: "11px" }}
             >
               try a different selfie
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="mt-2 w-full py-2 font-mono lowercase text-dark/40"
-            style={{ fontSize: "11px" }}
-          >
-            close
-          </button>
+          {!resultUrl && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="mt-2 w-full py-2 font-mono lowercase text-dark/40"
+              style={{ fontSize: "11px" }}
+            >
+              close
+            </button>
+          )}
         </div>
       </div>
     </div>

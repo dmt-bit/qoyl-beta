@@ -3398,6 +3398,18 @@ function StyleMatchContent() {
         <TryOnModal
           referenceImageUrl={referenceImageUrl}
           onClose={() => setTryOnOpen(false)}
+          onMatch={() => {
+            setTryOnOpen(false);
+            // If we got here from the browse strip, browseModalImage has the
+            // alt text; otherwise fall back to a generic description that
+            // routes through the deep survey just like any photo match.
+            setTextDescription(
+              browseModalImage?.alt_text ?? "this hairstyle look"
+            );
+            setBrowseModalImage(null);
+            setDeepStep(1);
+            setPageState("deepSurvey");
+          }}
         />
       )}
 
