@@ -12,7 +12,6 @@ import { storeCart } from "@/lib/storeCart";
 
 const DESKTOP_CENTER_LINKS_BASE = [
   { href: "/style-match", label: "Style Match" },
-  { href: "/store", label: "Shop" },
   { href: "/search", label: "Search" },
   { href: "/travel", label: "Travel" },
   { href: "/posts", label: "Posts" },
@@ -331,7 +330,7 @@ function BottomNav({
         active={shelfActive}
         icon={<ShelfIcon size={20} className={`shrink-0 ${shelfActive ? BOTTOM_NAV_ACTIVE : BOTTOM_NAV_INACTIVE}`} />}
       />
-      {/* Store tab — shows cart count badge when items are waiting */}
+      {/* Cart tab — shows cart count badge when items are waiting */}
       <Link
         href="/store/checkout"
         className="flex flex-1 flex-col items-center justify-center gap-1 py-1.5"
@@ -354,7 +353,7 @@ function BottomNav({
             </span>
           )}
           <span className={`font-sans text-[10px] ${storeActive ? "text-cream" : BOTTOM_NAV_INACTIVE}`}>
-            Store
+            Cart
           </span>
         </div>
       </Link>
@@ -649,7 +648,6 @@ export default function Nav() {
             badge="New"
             onNavigate={closeMenu}
           />
-          <MenuLink href="/store" label="The Qoyl Store" icon={<ShopBagIcon size={20} />} onNavigate={closeMenu} />
           <MenuLink href="/travel" label="Travel Kit" icon={<SuitcaseIcon size={20} />} onNavigate={closeMenu} />
           {isBooBasketLive() && (
             <MenuLink href="/boo" label="🎃 Boo Basket" onNavigate={closeMenu} />

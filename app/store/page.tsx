@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { useAuth } from "@/lib/auth-context";
 
 type Product = {
   id: string;
@@ -41,14 +42,48 @@ function ScoreDot({ score }: { score: number }) {
   );
 }
 
-function ProductCard({ product }: { product: Product }) {
+type AddState = "idle" | "adding" | "added" | "error";
+
+function ProductCard({
+  product,
+  userId,
+}: {
+  product: Product;
+  userId: string | null;
+}) {
   const [imgErr, setImgErr] = useState(false);
+  const [addState, setAddState] = useState<AddState>("idle");
+
+  async function addToShelf() {
+    if (!userId) {
+      window.location.href = "/auth";
+      return;
+    }
+    if (addState === "adding" || addState === "added") return;
+    setAddState("adding");
+    try {
+      const res = await fetch("/api/shelf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: userId,
+          catalog_product_id: product.id,
+          product_name: product.name,
+          brand_name: product.brand ?? undefined,
+          image_url: product.image_url ?? null,
+          price_usd: product.price_usd ?? null,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      setAddState("added");
+    } catch {
+      setAddState("error");
+      setTimeout(() => setAddState("idle"), 2000);
+    }
+  }
 
   return (
-    <a
-      href="/store/checkout"
-      className="group flex flex-col border border-dark/10 bg-white transition-shadow hover:shadow-md"
-    >
+    <div className="group flex flex-col border border-dark/10 bg-white">
       {/* Image */}
       <div className="relative aspect-square w-full overflow-hidden bg-[#f5f5f5]">
         {product.image_url && !imgErr ? (
@@ -56,7 +91,7 @@ function ProductCard({ product }: { product: Product }) {
           <img
             src={product.image_url}
             alt={product.name}
-            className="h-full w-full object-contain p-3 transition-transform group-hover:scale-[1.03]"
+            className="h-full w-full object-contain p-3"
             onError={() => setImgErr(true)}
           />
         ) : (
@@ -85,14 +120,38 @@ function ProductCard({ product }: { product: Product }) {
               <span className="font-mono text-[11px] text-dark/60">${product.price_usd.toFixed(2)}</span>
             )}
           </div>
-          <span className="font-mono text-[9px] text-dark/30 group-hover:text-dark/60">amazon →</span>
         </div>
+
+        {/* Add to shelf */}
+        <button
+          type="button"
+          onClick={addToShelf}
+          disabled={addState === "adding" || addState === "added"}
+          className={`mt-2 w-full py-2 font-mono text-[10px] lowercase transition-colors ${
+            addState === "added"
+              ? "bg-dark/10 text-dark/40 cursor-default"
+              : addState === "error"
+              ? "bg-red/10 text-red border border-red/20"
+              : "bg-dark text-cream hover:bg-bronze2"
+          }`}
+        >
+          {addState === "adding"
+            ? "adding…"
+            : addState === "added"
+            ? "on your shelf ✓"
+            : addState === "error"
+            ? "try again"
+            : userId
+            ? "add to shelf"
+            : "sign in to add"}
+        </button>
       </div>
-    </a>
+    </div>
   );
 }
 
 export default function StorePage() {
+  const { user } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
   const [category, setCategory] = useState("");
@@ -152,9 +211,9 @@ export default function StorePage() {
       {/* Header */}
       <div className="border-b border-dark/10 bg-white px-6 py-8 sm:py-10">
         <div className="mx-auto max-w-5xl">
-          <h1 className="font-serif text-3xl font-bold lowercase text-dark sm:text-4xl">the qoyl store</h1>
+          <h1 className="font-serif text-3xl font-bold lowercase text-dark sm:text-4xl">add to your shelf</h1>
           <p className="mt-2 font-mono text-[11px] text-dark/50">
-            curated haircare · scored for your hair type · links to amazon
+            search the catalog · add products to your shelf · qoyl fulfills
           </p>
         </div>
       </div>
@@ -252,7 +311,7 @@ export default function StorePage() {
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
               {products.map((p) => (
-                <ProductCard key={p.id} product={p} />
+                <ProductCard key={p.id} product={p} userId={user?.id ?? null} />
               ))}
             </div>
 
@@ -270,13 +329,6 @@ export default function StorePage() {
             )}
           </>
         )}
-      </div>
-
-      {/* Footer note */}
-      <div className="border-t border-dark/10 px-6 py-6 text-center">
-        <p className="font-mono text-[9px] text-dark/30">
-          product links go to amazon · qoyl earns affiliate commissions · prices may vary
-        </p>
       </div>
     </div>
   );
