@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
-import { amazonSearch } from "@/lib/styleShoppingList";
 import type { CartItem } from "@/lib/styleCart";
 
 // Standalone shelf route — carts where style_match_id IS NULL.
@@ -127,14 +126,13 @@ export async function POST(request: Request) {
     });
   }
 
-  const amazonUrl = amazonSearch(`${brand_name ?? ""} ${product_name}`.trim());
   const newItem: CartItem = {
     product_id: catalog_product_id,
     product_name,
     product_type: "product",
-    seller_type: "amazon",
-    seller_url: amazonUrl,
-    affiliate_url: amazonUrl,
+    seller_type: "qoyl_seller",
+    seller_url: "/store/checkout",
+    affiliate_url: null,
     price_estimate: price_usd ?? null,
     compat_score: compat_score ?? null,
     quantity: 1,

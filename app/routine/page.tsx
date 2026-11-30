@@ -2318,14 +2318,6 @@ function RoutineToolCard({ tool, highlighted }: { tool: HairTool; highlighted: b
               >
                 qoyl store →
               </a>
-              <a
-                href={`https://www.amazon.com/s?k=${encodeURIComponent(tool.amazon_search)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-mono text-[9px] text-muted"
-              >
-                amazon →
-              </a>
             </div>
           </div>
 

@@ -1003,12 +1003,10 @@ function KitView({
                   <div className="flex items-start justify-between gap-3">
                     <span className="text-sm font-medium text-dark">{tool.name}</span>
                     <a
-                      href={`https://www.amazon.com/s?k=${encodeURIComponent(tool.search)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      href="/store"
                       className="text-xs text-bronze2 underline shrink-0"
                     >
-                      Amazon →
+                      Qoyl store →
                     </a>
                   </div>
                   <p className="text-xs text-dark/60 leading-relaxed">{tool.why}</p>

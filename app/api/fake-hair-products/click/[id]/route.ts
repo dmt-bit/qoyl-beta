@@ -17,9 +17,9 @@ export async function GET(request: Request, { params }: { params: { id: string }
 
   if (!product) return NextResponse.json({ error: "Product not found." }, { status: 404 });
 
-  const target =
-    product.product_url ?? (product.amazon_asin ? `https://www.amazon.com/dp/${product.amazon_asin}` : null);
-  if (!target) return NextResponse.json({ error: "No destination URL for this product." }, { status: 404 });
+  // Use the brand's own product_url when available. Never expose Amazon to the customer.
+  // If no direct URL exists, route through Qoyl checkout for internal fulfillment.
+  const target = product.product_url ?? "/store/checkout";
 
   const seller = product.fake_hair_brand_accounts as unknown as { tier: string | null } | null;
   const { error } = await admin.from("style_match_product_impressions").insert({

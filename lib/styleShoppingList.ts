@@ -127,16 +127,12 @@ export type StyleShoppingList = {
 // go stale. Matches the same "never a dead link" principle ShopButton
 // already uses for catalog products with no brand match.
 //
-// Carries the Amazon Associates tag (NEXT_PUBLIC_AMAZON_AFFILIATE_TAG,
-// placeholder "qoyl-20" until a real account exists) on every Amazon
-// link this app builds, not just the new "complete your look" cart's -
-// one tagging point for all of them rather than a second, parallel
-// link-building function that would drift out of sync with this one.
-const AMAZON_AFFILIATE_TAG = process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG || "qoyl-20";
-// Exported so lib/styleCart.ts can build the exact same tagged link
-// rather than keeping a second copy of this tag/URL logic.
-export function amazonSearch(query: string): string {
-  return `https://www.amazon.com/s?k=${encodeURIComponent(query)}&tag=${AMAZON_AFFILIATE_TAG}`;
+// All shopping routes through Qoyl checkout — no Amazon links exposed to customers.
+// The amazonSearch name is kept for callsite compatibility; it now returns the
+// Qoyl checkout path so callers need no changes while we lock down all links.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function amazonSearch(_query: string): string {
+  return "/store/checkout";
 }
 function targetSearch(query: string): string {
   return `https://www.target.com/s?searchTerm=${encodeURIComponent(query)}`;
@@ -465,7 +461,7 @@ function braidingHairCatalog(): FakeHairCatalogItem[] {
       name: "X-Pression Braiding Hair",
       description: "The most popular braiding hair — lightweight, minimal tangling, holds well",
       packsNeeded: "5-8 packs for waist length, 3-5 for shoulder length",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("x-pression braiding hair"),
       priceRange: "$3-5 per pack",
       hairType: "synthetic",
@@ -475,7 +471,7 @@ function braidingHairCatalog(): FakeHairCatalogItem[] {
       name: "Freetress Equal Braiding Hair",
       description: "Pre-stretched option — saves time and reduces hand fatigue during installation",
       packsNeeded: "4-6 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("freetress equal braiding hair"),
       priceRange: "$4-7 per pack",
       hairType: "synthetic",
@@ -485,7 +481,7 @@ function braidingHairCatalog(): FakeHairCatalogItem[] {
       name: "Toyokalon Jumbo Braiding Hair",
       description: "Affordable option, very available at beauty supply stores",
       packsNeeded: "5-8 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("toyokalon jumbo braiding hair"),
       priceRange: "$2-4 per pack",
       hairType: "synthetic",
@@ -495,7 +491,7 @@ function braidingHairCatalog(): FakeHairCatalogItem[] {
       name: "Freetress Equal Heat Resistant Braiding Hair",
       description: "Can be lightly heat styled on low settings, unlike standard braiding hair",
       packsNeeded: "5-8 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("freetress equal heat resistant braiding hair"),
       priceRange: "$5-8 per pack",
       hairType: "heat_resistant_synthetic",
@@ -505,7 +501,7 @@ function braidingHairCatalog(): FakeHairCatalogItem[] {
       name: "Sensationnel Synthetic Braiding Hair (Heat-Resistant)",
       description: "Holds curl and wave patterns when styled with low heat",
       packsNeeded: "5-8 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("sensationnel synthetic braiding hair heat resistant"),
       priceRange: "$5-9 per pack",
       hairType: "heat_resistant_synthetic",
@@ -515,7 +511,7 @@ function braidingHairCatalog(): FakeHairCatalogItem[] {
       name: "Outre Heat-Defying Braiding Hair",
       description: "Designed for heat-styled looks like braid-and-curl ends",
       packsNeeded: "5-8 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("outre heat defying braiding hair"),
       priceRange: "$6-10 per pack",
       hairType: "heat_resistant_synthetic",
@@ -525,7 +521,7 @@ function braidingHairCatalog(): FakeHairCatalogItem[] {
       name: "Bohyme Human Hair Braiding Hair",
       description: "Full human hair bulk — washes, colors, and heat styles like your natural hair",
       packsNeeded: "8-12 packs for waist length, 5-8 for shoulder length",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("bohyme human hair braiding hair bulk"),
       priceRange: "$30-60 per pack",
       hairType: "human",
@@ -535,7 +531,7 @@ function braidingHairCatalog(): FakeHairCatalogItem[] {
       name: "Outre Human Hair Braiding Bulk",
       description: "100% human hair bulk sold specifically for braiding installs",
       packsNeeded: "8-12 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("outre human hair braiding bulk"),
       priceRange: "$35-70 per pack",
       hairType: "human",
@@ -545,7 +541,7 @@ function braidingHairCatalog(): FakeHairCatalogItem[] {
       name: "Human Hair Bulk for Braiding",
       description: "Unprocessed or lightly processed human hair bulk, sold by texture match",
       packsNeeded: "8-12 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("human hair bulk for braiding"),
       priceRange: "$40-80+ per pack",
       hairType: "human",
@@ -560,7 +556,7 @@ function locsCatalog(): FakeHairCatalogItem[] {
       name: "Freetress Water Wave Crochet Hair",
       description: "Most popular for boho and goddess faux locs — soft texture, natural look",
       packsNeeded: "6-10 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("freetress water wave crochet faux locs"),
       priceRange: "$6-10 per pack",
       hairType: "synthetic",
@@ -570,7 +566,7 @@ function locsCatalog(): FakeHairCatalogItem[] {
       name: "Pre-wrapped Faux Locs",
       description: "Quickest installation — locs come pre-wrapped and ready to crochet",
       packsNeeded: "4-6 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("pre wrapped faux locs crochet hair"),
       priceRange: "$10-18 per pack",
       hairType: "synthetic",
@@ -580,7 +576,7 @@ function locsCatalog(): FakeHairCatalogItem[] {
       name: "Marley Hair for Wrapping",
       description: "Used to wrap individual locs for a more textured, natural finish",
       packsNeeded: "3-5 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("marley hair loc wrapping"),
       priceRange: "$5-8 per pack",
       hairType: "synthetic",
@@ -590,7 +586,7 @@ function locsCatalog(): FakeHairCatalogItem[] {
       name: "Pre-Wrapped Faux Locs (Heat-Resistant Synthetic)",
       description: "Same quick install, fiber can be lightly heat sealed at the ends on low heat",
       packsNeeded: "4-6 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("heat resistant pre wrapped faux locs"),
       priceRange: "$12-20 per pack",
       hairType: "heat_resistant_synthetic",
@@ -600,7 +596,7 @@ function locsCatalog(): FakeHairCatalogItem[] {
       name: "Toyokalon Heat-Resistant Loc Extensions",
       description: "Heat-resistant fiber for locs that need sealed, singed, or curled ends",
       packsNeeded: "6-10 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("toyokalon heat resistant loc extensions"),
       priceRange: "$4-8 per pack",
       hairType: "heat_resistant_synthetic",
@@ -610,7 +606,7 @@ function locsCatalog(): FakeHairCatalogItem[] {
       name: "Human Hair Faux Locs (Pre-Made)",
       description: "Pre-made locs in real human hair — heaviest investment, most natural movement and shine",
       packsNeeded: "As determined by your stylist",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("human hair faux locs pre made"),
       priceRange: "$150-400+ total",
       hairType: "human",
@@ -620,7 +616,7 @@ function locsCatalog(): FakeHairCatalogItem[] {
       name: "Bohyme Human Hair for Loc Extensions",
       description: "Human hair bulk used to wrap or install faux locs by hand",
       packsNeeded: "6-10 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("bohyme human hair loc extensions"),
       priceRange: "$30-60 per pack",
       hairType: "human",
@@ -635,7 +631,7 @@ function passionTwistCatalog(): FakeHairCatalogItem[] {
       name: "Freetress Water Wave Passion Twist Hair",
       description: "The original for passion twists — the wavy texture is essential",
       packsNeeded: "6-8 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("freetress water wave passion twist"),
       priceRange: "$6-9 per pack",
       hairType: "synthetic",
@@ -645,7 +641,7 @@ function passionTwistCatalog(): FakeHairCatalogItem[] {
       name: "Spring Twist Hair",
       description: "Pre-twisted option for spring twists or passion twist look",
       packsNeeded: "5-7 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("spring twist hair crochet"),
       priceRange: "$7-12 per pack",
       hairType: "synthetic",
@@ -655,7 +651,7 @@ function passionTwistCatalog(): FakeHairCatalogItem[] {
       name: "Marley Hair for Wrapping",
       description: "Used to wrap twist ends for a more textured, natural finish",
       packsNeeded: "2-4 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("marley hair twist wrapping"),
       priceRange: "$5-8 per pack",
       hairType: "synthetic",
@@ -665,7 +661,7 @@ function passionTwistCatalog(): FakeHairCatalogItem[] {
       name: "Freetress Water Wave Passion Twist (Heat-Resistant)",
       description: "Same wavy texture, fiber tolerates light heat sealing on the ends",
       packsNeeded: "6-8 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("freetress water wave passion twist heat resistant"),
       priceRange: "$7-11 per pack",
       hairType: "heat_resistant_synthetic",
@@ -675,7 +671,7 @@ function passionTwistCatalog(): FakeHairCatalogItem[] {
       name: "Outre Heat-Defying Water Wave Twist Hair",
       description: "Built for heat-styled passion twist looks",
       packsNeeded: "6-8 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("outre heat defying water wave twist hair"),
       priceRange: "$7-12 per pack",
       hairType: "heat_resistant_synthetic",
@@ -685,7 +681,7 @@ function passionTwistCatalog(): FakeHairCatalogItem[] {
       name: "Human Hair Water Wave Bulk for Passion Twists",
       description: "Human hair bulk in a water-wave texture for a fully natural-looking passion twist",
       packsNeeded: "8-12 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("human hair water wave bulk passion twist"),
       priceRange: "$35-70 per pack",
       hairType: "human",
@@ -700,7 +696,7 @@ function crochetCatalog(): FakeHairCatalogItem[] {
       name: "Crochet Braiding Hair",
       description: "Pre-looped for easy crochet installation",
       packsNeeded: "4-7 packs depending on density",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("crochet braiding hair pre looped"),
       priceRange: "$8-15 per pack",
       hairType: "synthetic",
@@ -710,7 +706,7 @@ function crochetCatalog(): FakeHairCatalogItem[] {
       name: "X-Pression Crochet Braids",
       description: "Same trusted brand as traditional braiding hair, in a pre-looped crochet format",
       packsNeeded: "4-6 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("x-pression crochet braids"),
       priceRange: "$4-7 per pack",
       hairType: "synthetic",
@@ -720,7 +716,7 @@ function crochetCatalog(): FakeHairCatalogItem[] {
       name: "Marley Hair for Crochet",
       description: "Coarser, more natural-textured option for crochet braids or twists",
       packsNeeded: "3-5 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("marley hair crochet braids"),
       priceRange: "$5-8 per pack",
       hairType: "synthetic",
@@ -730,7 +726,7 @@ function crochetCatalog(): FakeHairCatalogItem[] {
       name: "Freetress Crochet Hair (Heat-Resistant)",
       description: "Most crochet hair sold today is heat-resistant — check the packaging for the flame/heat icon",
       packsNeeded: "4-7 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("freetress crochet hair heat resistant"),
       priceRange: "$6-10 per pack",
       hairType: "heat_resistant_synthetic",
@@ -740,7 +736,7 @@ function crochetCatalog(): FakeHairCatalogItem[] {
       name: "Outre Heat-Defying Crochet Braids",
       description: "Pre-looped and rated for light heat styling",
       packsNeeded: "4-6 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("outre heat defying crochet braids"),
       priceRange: "$6-10 per pack",
       hairType: "heat_resistant_synthetic",
@@ -750,7 +746,7 @@ function crochetCatalog(): FakeHairCatalogItem[] {
       name: "Human Hair Crochet Braids",
       description: "Pre-looped human hair crochet extensions for a fully natural finish",
       packsNeeded: "6-10 packs",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("human hair crochet braids pre looped"),
       priceRange: "$35-70 per pack",
       hairType: "human",
@@ -765,7 +761,7 @@ function wigCatalog(): FakeHairCatalogItem[] {
       name: "Lace Front Wig — Human Hair",
       description: "For a silk press look without heat damage to natural hair",
       packsNeeded: "N/A — 1 wig unit",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("lace front wig human hair straight"),
       priceRange: "$80-400+",
       hairType: "human",
@@ -775,7 +771,7 @@ function wigCatalog(): FakeHairCatalogItem[] {
       name: "Lace Front Wig — Synthetic Heat Resistant",
       description: "More affordable option — can be styled with low heat",
       packsNeeded: "N/A — 1 wig unit",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("heat resistant synthetic lace front wig straight"),
       priceRange: "$25-80",
       hairType: "heat_resistant_synthetic",
@@ -785,7 +781,7 @@ function wigCatalog(): FakeHairCatalogItem[] {
       name: "Lace Front Wig — Synthetic (Non-Heat-Resistant)",
       description: "The most affordable option — holds its style but cannot be styled with heat tools",
       packsNeeded: "N/A — 1 wig unit",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("synthetic lace front wig straight"),
       priceRange: "$20-60",
       hairType: "synthetic",
@@ -795,7 +791,7 @@ function wigCatalog(): FakeHairCatalogItem[] {
       name: "Wig Grip Band",
       description: "Keeps the wig secure and comfortable all day without adhesive",
       packsNeeded: "N/A — 1 unit",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("wig grip band"),
       priceRange: "$8-15",
       hairType: "universal",
@@ -810,7 +806,7 @@ function genericCatalog(styleName: string): FakeHairCatalogItem[] {
       name: `${styleName} Hair Extensions`,
       description: "Search your local beauty supply store for the best color match",
       packsNeeded: "Ask your stylist for the right amount",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch(`${styleName} hair extension`),
       priceRange: "Varies",
       hairType: "synthetic",
@@ -820,7 +816,7 @@ function genericCatalog(styleName: string): FakeHairCatalogItem[] {
       name: `${styleName} Human Hair Extensions`,
       description: "Human hair option — can be heat styled, colored, and treated like your natural hair",
       packsNeeded: "Ask your stylist for the right amount",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch(`${styleName} human hair extension`),
       priceRange: "$30-80+ per pack",
       hairType: "human",
@@ -830,7 +826,7 @@ function genericCatalog(styleName: string): FakeHairCatalogItem[] {
       name: `${styleName} Heat-Resistant Synthetic Extensions`,
       description: "Holds its style pattern and tolerates light heat styling on low settings",
       packsNeeded: "Ask your stylist for the right amount",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch(`${styleName} heat resistant synthetic extension`),
       priceRange: "Varies",
       hairType: "heat_resistant_synthetic",
@@ -840,7 +836,7 @@ function genericCatalog(styleName: string): FakeHairCatalogItem[] {
       name: "Rat Tail Comb (for sectioning)",
       description: "Standard tool for clean, even sections before installing added hair",
       packsNeeded: "N/A — 1 unit",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("rat tail comb"),
       priceRange: "$3-6",
       hairType: "universal",
@@ -850,7 +846,7 @@ function genericCatalog(styleName: string): FakeHairCatalogItem[] {
       name: "Edge Control",
       description: "For laying edges cleanly around any style that adds hair",
       packsNeeded: "N/A — 1 unit",
-      retailer: "Amazon",
+      retailer: "Qoyl",
       url: amazonSearch("edge control gel"),
       priceRange: "$5-12",
       hairType: "universal",
@@ -936,13 +932,13 @@ function buildLengthExtensionOptions(
 
   if (isBraidedStyle(text)) {
     return [
-      { name: "Weave/sew-in extensions", url: amazonSearch("weave hair extensions bundle"), retailer: "Amazon" },
+      { name: "Weave/sew-in extensions", url: amazonSearch("weave hair extensions bundle"), retailer: "Qoyl" },
       { name: "Braiding hair (extra length)", url: sallyBeautySearch("braiding hair extensions"), retailer: "Sally Beauty" },
     ];
   }
 
   return [
-    { name: "Clip-in extensions", url: amazonSearch("clip in hair extensions textured"), retailer: "Amazon" },
+    { name: "Clip-in extensions", url: amazonSearch("clip in hair extensions textured"), retailer: "Qoyl" },
     { name: "Tape-in extensions", url: sallyBeautySearch("tape in hair extensions"), retailer: "Sally Beauty" },
   ];
 }
@@ -1107,16 +1103,16 @@ function buildAccessories(accessoriesVisible: string[]): StaticShoppingItem[] {
   const lower = accessoriesVisible.map((a) => a.toLowerCase());
 
   if (lower.some((a) => a.includes("bead"))) {
-    accessories.push({ name: "Hair beads", url: amazonSearch("hair beads for braids"), retailer: "Amazon" });
+    accessories.push({ name: "Hair beads", url: amazonSearch("hair beads for braids"), retailer: "Qoyl" });
   }
   if (lower.some((a) => a.includes("ribbon"))) {
-    accessories.push({ name: "Ribbon", url: amazonSearch("hair ribbon"), retailer: "Amazon" });
+    accessories.push({ name: "Ribbon", url: amazonSearch("hair ribbon"), retailer: "Qoyl" });
   }
   if (lower.some((a) => a.includes("bobby pin") || a.includes("pin"))) {
     accessories.push({ name: "Bobby pins", url: targetSearch("bobby pins"), retailer: "Target" });
   }
   if (lower.some((a) => a.includes("band") || a.includes("clip") || a.includes("edge"))) {
-    accessories.push({ name: "Edge brush", url: amazonSearch("edge control brush"), retailer: "Amazon" });
+    accessories.push({ name: "Edge brush", url: amazonSearch("edge control brush"), retailer: "Qoyl" });
   }
 
   return accessories;
@@ -1229,7 +1225,7 @@ export async function buildStyleShoppingList(input: {
     return {
       name: label,
       url: amazonSearch(`${label} ${input.styleName}`),
-      retailer: "Amazon",
+      retailer: "Qoyl",
     };
   });
 

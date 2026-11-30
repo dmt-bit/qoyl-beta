@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { amazonSearch } from "@/lib/styleShoppingList";
 
 type Product = {
   id: string;
@@ -44,13 +43,10 @@ function ScoreDot({ score }: { score: number }) {
 
 function ProductCard({ product }: { product: Product }) {
   const [imgErr, setImgErr] = useState(false);
-  const buyUrl = amazonSearch(`${product.brand ?? ""} ${product.name}`.trim());
 
   return (
     <a
-      href={buyUrl}
-      target="_blank"
-      rel="noopener noreferrer"
+      href="/store/checkout"
       className="group flex flex-col border border-dark/10 bg-white transition-shadow hover:shadow-md"
     >
       {/* Image */}
