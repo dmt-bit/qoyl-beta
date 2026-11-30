@@ -1006,8 +1006,8 @@ function catalogToolToShoppingTool(tool: HairTool): StyleShoppingTool {
     priceRange: tool.price_range,
   };
 }
-function plainTool(name: string, _url: string, _retailer: string): StyleShoppingTool {
-  return { name, url: "/store/checkout", retailer: "Qoyl", whyItMatters: null, priceRange: null };
+function plainTool(name: string, url: string, retailer: string): StyleShoppingTool {
+  return { name, url, retailer, whyItMatters: null, priceRange: null };
 }
 
 // A style_translations row's tools_needed is free text authored per

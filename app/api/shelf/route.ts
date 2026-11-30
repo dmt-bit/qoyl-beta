@@ -79,7 +79,6 @@ type AddBody = {
   user_id: string;
   catalog_product_id: string;
   product_name: string;
-  brand_name?: string;
   image_url?: string | null;
   price_usd?: number | null;
   compat_score?: number | null;
@@ -92,7 +91,6 @@ export async function POST(request: Request) {
     user_id,
     catalog_product_id,
     product_name,
-    brand_name,
     image_url,
     price_usd,
     compat_score,
