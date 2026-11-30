@@ -2701,7 +2701,7 @@ function RoutineContent() {
 
       <div className="print-hide flex items-center px-4 pt-3">
         <Link href="/dashboard" className="inline-flex items-center gap-1 text-xs text-dark/40 hover:text-dark/70">
-          ← My shelf
+          ← My bathroom
         </Link>
       </div>
 

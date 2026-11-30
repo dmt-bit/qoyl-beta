@@ -1504,7 +1504,7 @@ function StyleMatchContent() {
           {/* Back link */}
           <div style={{ pointerEvents: "auto", padding: "16px 20px" }}>
             <Link href="/dashboard" style={{ fontSize: 12, color: "rgba(255,255,255,0.45)", textDecoration: "none" }}>
-              ← My shelf
+              ← My bathroom
             </Link>
           </div>
 

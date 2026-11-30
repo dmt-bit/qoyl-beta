@@ -643,7 +643,7 @@ export default function BathroomShelf({
           }}>
             <img
               src="/bathroom-bg.jpg"
-              alt="My Shelf"
+              alt="My Bathroom"
               style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center", display: "block" }}
             />
             <div style={{
@@ -652,7 +652,7 @@ export default function BathroomShelf({
             }} />
             <div style={{ position: "absolute", bottom: 20, left: 20, right: 20 }}>
               <p style={{ margin: 0, color: "#F5EDE0", fontFamily: "serif", fontSize: 22, fontWeight: 600, lineHeight: 1.2 }}>
-                My Shelf
+                My Bathroom
               </p>
               <p style={{ margin: "4px 0 0", color: "rgba(245,237,224,0.7)", fontSize: 13 }}>
                 {purchasable.length > 0

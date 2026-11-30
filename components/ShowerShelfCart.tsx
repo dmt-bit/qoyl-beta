@@ -593,7 +593,7 @@ export default function ShowerShelfCart({
 
       {/* Header */}
       <header className="ssc-header">
-        <h1 className="ssc-title">my shelf</h1>
+        <h1 className="ssc-title">my bathroom</h1>
         <p className="ssc-subtitle">your routine · tap to mark got it · tap name to buy</p>
         {purchasable.length > 0 && (
           <>

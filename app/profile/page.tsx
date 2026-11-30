@@ -1100,7 +1100,7 @@ function ProfileForm() {
       <div className="px-4 py-10 sm:px-6">
       <div className="mx-auto max-w-md">
         <Link href="/dashboard" className="mb-6 inline-flex items-center gap-1 text-xs text-dark/40 hover:text-dark/70">
-          ← My shelf
+          ← My bathroom
         </Link>
 
         <h1 className="font-serif text-3xl font-semibold text-dark sm:text-4xl">

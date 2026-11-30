@@ -317,7 +317,7 @@ function BottomNav({
       />
       <BottomNavTab
         href="/dashboard"
-        label="My Shelf"
+        label="My Bathroom"
         active={shelfActive}
         icon={<ShelfIcon size={20} className={`shrink-0 ${shelfActive ? BOTTOM_NAV_ACTIVE : BOTTOM_NAV_INACTIVE}`} />}
       />
@@ -553,7 +553,7 @@ export default function Nav() {
                     isLinkActive(pathname, "/dashboard") ? "text-bronze2" : "text-dark/70 hover:text-dark"
                   }`}
                 >
-                  My Shelf
+                  My Bathroom
                 </Link>
                 <Link
                   href="/profile"
@@ -626,7 +626,7 @@ export default function Nav() {
             badge={!hairProfile ? "Start here" : undefined}
             onNavigate={closeMenu}
           />
-          <MenuLink href="/dashboard" label="My Shelf" icon={<ShelfIcon size={20} />} onNavigate={closeMenu} />
+          <MenuLink href="/dashboard" label="My Bathroom" icon={<ShelfIcon size={20} />} onNavigate={closeMenu} />
           <MenuLink href="/dashboard" label="My Dashboard" icon={<GridIcon size={20} />} onNavigate={closeMenu} />
           <RoutineMenuLink onNavigate={closeMenu} />
 

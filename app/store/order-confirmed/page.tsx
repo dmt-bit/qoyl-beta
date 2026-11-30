@@ -103,7 +103,7 @@ function OrderConfirmedInner() {
           borderRadius: 100, background: "linear-gradient(135deg,#C8A86A,#A8863A)",
           color: "#1A1510", textDecoration: "none", textAlign: "center",
           fontSize: 14, fontWeight: 500, letterSpacing: "0.06em", fontFamily: "inherit" }}>
-          Back to my shelf
+          Back to my bathroom
         </a>
       </div>
     </div>
