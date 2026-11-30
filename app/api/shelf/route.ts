@@ -169,3 +169,88 @@ export async function POST(request: Request) {
 
   return NextResponse.json({ cart_id: created.id, items: updatedItems });
 }
+
+// ── DELETE — remove one item from the shelf ───────────────────────────────
+export async function DELETE(request: Request) {
+  const body = await request.json();
+  const { user_id, product_id, product_name } = body as {
+    user_id: string;
+    product_id?: string | null;
+    product_name?: string;
+  };
+
+  if (!user_id) {
+    return NextResponse.json({ error: "user_id is required." }, { status: 400 });
+  }
+
+  const admin = getSupabaseAdmin();
+
+  const { data: existing } = await admin
+    .from("style_cart")
+    .select("id, items")
+    .eq("user_id", user_id)
+    .is("style_match_id", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!existing) {
+    return NextResponse.json({ error: "Shelf not found." }, { status: 404 });
+  }
+
+  const currentItems: CartItem[] = (existing.items as CartItem[]) ?? [];
+  const updatedItems = currentItems.filter((item) => {
+    if (product_id) return item.product_id !== product_id;
+    return item.product_name !== product_name;
+  });
+
+  await admin
+    .from("style_cart")
+    .update({ items: updatedItems })
+    .eq("id", existing.id);
+
+  return NextResponse.json({ cart_id: existing.id, items: updatedItems });
+}
+
+// ── PATCH — update quantity for one item on the shelf ────────────────────
+export async function PATCH(request: Request) {
+  const body = await request.json();
+  const { user_id, product_id, product_name, quantity } = body as {
+    user_id: string;
+    product_id?: string | null;
+    product_name?: string;
+    quantity: number;
+  };
+
+  if (!user_id || quantity == null) {
+    return NextResponse.json({ error: "user_id and quantity are required." }, { status: 400 });
+  }
+
+  const admin = getSupabaseAdmin();
+
+  const { data: existing } = await admin
+    .from("style_cart")
+    .select("id, items")
+    .eq("user_id", user_id)
+    .is("style_match_id", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!existing) {
+    return NextResponse.json({ error: "Shelf not found." }, { status: 404 });
+  }
+
+  const currentItems: CartItem[] = (existing.items as CartItem[]) ?? [];
+  const updatedItems = currentItems.map((item) => {
+    const matches = product_id ? item.product_id === product_id : item.product_name === product_name;
+    return matches ? { ...item, quantity } : item;
+  });
+
+  await admin
+    .from("style_cart")
+    .update({ items: updatedItems })
+    .eq("id", existing.id);
+
+  return NextResponse.json({ cart_id: existing.id, items: updatedItems });
+}

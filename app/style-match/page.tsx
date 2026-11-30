@@ -30,7 +30,6 @@ import {
   tutorialSearchQuery,
 } from "@/lib/installTypeContent";
 import type { CartItem } from "@/lib/styleCart";
-import { storeCart } from "@/lib/storeCart";
 import CompleteYourLookCart from "@/components/CompleteYourLookCart";
 import VisualBrowseStrip, { BrowseImageModal } from "@/components/VisualBrowseStrip";
 
@@ -3119,27 +3118,34 @@ function StyleMatchContent() {
                                   <button
                                     type="button"
                                     className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-cream bg-bronze px-2.5 py-1 hover:bg-bronze2 transition-colors"
-                                    onClick={() => {
-                                      const cartItem: CartItem = {
-                                        product_id: item.catalogProductId,
-                                        product_name: item.name,
-                                        product_type: "product",
-                                        seller_type: "qoyl_seller",
-                                        seller_url: "/store/checkout",
-                                        affiliate_url: null,
-                                        price_estimate: item.price_usd ?? null,
-                                        compat_score: item.score,
-                                        quantity: 1,
-                                        status: "pending",
-                                        image_url: item.image_url ?? null,
-                                        secondary_category_labels: item.secondary_category_labels,
-                                      };
-                                      storeCart.add(cartItem);
-                                      setStoreCartCount(storeCart.count());
+                                    onClick={async () => {
+                                      if (!user?.id) {
+                                        window.location.href = "/auth";
+                                        return;
+                                      }
+                                      // POST to /api/shelf (persistent server-side shelf)
+                                      try {
+                                        await fetch("/api/shelf", {
+                                          method: "POST",
+                                          headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify({
+                                            user_id: user.id,
+                                            catalog_product_id: item.catalogProductId,
+                                            product_name: item.name,
+                                            image_url: item.image_url ?? null,
+                                            price_usd: item.price_usd ?? null,
+                                            compat_score: item.score,
+                                            secondary_category_labels: item.secondary_category_labels,
+                                          }),
+                                        });
+                                      } catch {
+                                        // Non-fatal
+                                      }
+                                      setStoreCartCount((n) => n + 1);
                                       setAddedProductIds((prev) => { const next = new Set(prev); next.add(item.catalogProductId); return next; });
                                     }}
                                   >
-                                    + Add to cart
+                                    + Add to shelf
                                   </button>
                                 )}
                               </div>
@@ -3395,7 +3401,7 @@ function StyleMatchContent() {
         />
       )}
 
-      {/* Floating cart bar — appears when user has added items to Qoyl store cart */}
+      {/* Floating shelf bar — appears when user has added items to their Qoyl shelf */}
       {storeCartCount > 0 && (
         <div
           style={{
@@ -3418,7 +3424,7 @@ function StyleMatchContent() {
           }}
         >
           <span style={{ fontSize: 13, color: "rgba(248,243,236,0.75)", letterSpacing: "0.02em" }}>
-            {storeCartCount} {storeCartCount === 1 ? "item" : "items"} in your cart
+            {storeCartCount} {storeCartCount === 1 ? "item" : "items"} on your shelf
           </span>
           <a
             href="/store/checkout"

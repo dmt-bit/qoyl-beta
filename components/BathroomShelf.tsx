@@ -6,7 +6,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import type { CartItem } from "@/lib/styleCart";
 import type { RoutineStep } from "@/lib/routine";
-import { storeCart } from "@/lib/storeCart";
+import { useAuth } from "@/lib/auth-context";
 
 const BathroomScene3D = dynamic(() => import("./BathroomScene3D"), { ssr: false });
 
@@ -535,18 +535,40 @@ export default function BathroomShelf({
   routineSteps?: RoutineStep[];
 }) {
   const router = useRouter();
+  const { user } = useAuth();
   const [items, setItems]         = useState(initialItems);
   const [openPanel, setOpenPanel] = useState<"shower" | "vanity" | "dashboard" | null>(null);
   const [cartCount, setCartCount] = useState(0);
   const [shelfOpen, setShelfOpen] = useState(false);
 
-  // Sync cart count from localStorage on mount and after adds
-  useEffect(() => { setCartCount(storeCart.count()); }, []);
+  // cartCount tracks items added to shelf this session for the badge display
+  useEffect(() => { setCartCount(0); }, []);
 
-  const handleAddToCart = useCallback((item: CartItem) => {
-    storeCart.add(item);
-    setCartCount(storeCart.count());
-  }, []);
+  const handleAddToCart = useCallback(async (item: CartItem) => {
+    if (!user?.id) {
+      router.push("/auth");
+      return;
+    }
+    // POST to /api/shelf (persistent server-side shelf) — no localStorage
+    try {
+      await fetch("/api/shelf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: user.id,
+          catalog_product_id: item.product_id ?? item.product_name,
+          product_name: item.product_name,
+          image_url: item.image_url ?? null,
+          price_usd: item.price_estimate ?? null,
+          compat_score: item.compat_score ?? null,
+          secondary_category_labels: item.secondary_category_labels ?? [],
+        }),
+      });
+    } catch {
+      // Non-fatal
+    }
+    setCartCount((n) => n + 1);
+  }, [user?.id, router]);
 
   const purchasedIds = new Set<string>(
     items

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CartItem } from "@/lib/styleCart";
-import { storeCart } from "@/lib/storeCart";
+import { useAuth } from "@/lib/auth-context";
 
 // Shelf zone classification
 function getShelfZone(item: CartItem): "in" | "out" | "other" {
@@ -34,7 +34,6 @@ function ShelfItem({ item, onToggle }: { item: CartItem; onToggle: () => void })
   const isPurchased = item.status === "purchased";
   const isFakeHair = item.product_type === "fake_hair";
   const isTool = item.product_type === "tool";
-  const buyUrl = item.affiliate_url ?? item.seller_url;
   const [imgFailed, setImgFailed] = useState(false);
   const hasPhoto = !!item.image_url && !imgFailed;
 
@@ -42,13 +41,8 @@ function ShelfItem({ item, onToggle }: { item: CartItem; onToggle: () => void })
 
   return (
     <div className="ssc-item" style={{ opacity: isPurchased ? 0.45 : 1 }}>
-      <a
-        href={buyUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="ssc-item-link"
-        aria-label={"Buy " + item.product_name}
-      >
+      {/* Product card — no external link; checkout flows through Qoyl shelf */}
+      <div className="ssc-item-link">
         {hasPhoto ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -70,7 +64,7 @@ function ShelfItem({ item, onToggle }: { item: CartItem; onToggle: () => void })
             {"$" + item.price_estimate.toFixed(0)}
           </p>
         )}
-      </a>
+      </div>
       <button
         type="button"
         onClick={onToggle}
@@ -228,8 +222,10 @@ export default function ShowerShelfCart({
   items: CartItem[];
 }) {
   const router = useRouter();
+  const { user } = useAuth();
   const [items, setItems] = useState(initialItems);
   const [shareState, setShareState] = useState<"idle" | "copied">("idle");
+  const [addingToShelf, setAddingToShelf] = useState(false);
 
   function toggleItem(key: string) {
     setItems((prev) =>
@@ -249,14 +245,40 @@ export default function ShowerShelfCart({
   const inItems = items.filter((i) => getShelfZone(i) === "in" && i.product_type !== "tutorial");
   const outItems = items.filter((i) => getShelfZone(i) === "out" && i.product_type !== "tutorial");
 
-  function handleGetEverything() {
+  async function handleGetEverything() {
+    if (addingToShelf) return;
+    if (!user?.id) {
+      router.push("/auth");
+      return;
+    }
     const remaining = purchasable.filter((i) => i.status !== "purchased");
     if (remaining.length === 0) return;
-    // Add all remaining items to the Qoyl store cart and route to checkout.
-    // Qoyl fulfills the order — the customer never sees an external retailer.
-    for (const item of remaining) {
-      storeCart.add(item);
+
+    // POST each item to /api/shelf (the persistent server-side shelf),
+    // then navigate to checkout. Qoyl fulfills — no external retailer links.
+    setAddingToShelf(true);
+    try {
+      await Promise.all(
+        remaining.map((item) =>
+          fetch("/api/shelf", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              user_id: user.id,
+              catalog_product_id: item.product_id ?? item.product_name,
+              product_name: item.product_name,
+              image_url: item.image_url ?? null,
+              price_usd: item.price_estimate ?? null,
+              compat_score: item.compat_score ?? null,
+              secondary_category_labels: item.secondary_category_labels ?? [],
+            }),
+          })
+        )
+      );
+    } catch {
+      // Non-fatal: proceed to checkout anyway; shelf may already contain items
     }
+    setAddingToShelf(false);
     router.push("/store/checkout");
   }
 
@@ -641,8 +663,8 @@ export default function ShowerShelfCart({
             <button type="button" className="ssc-btn-secondary" onClick={handleShare}>
               {shareState === "copied" ? "copied ✓" : "share"}
             </button>
-            <button type="button" className="ssc-btn-primary" onClick={handleGetEverything}>
-              checkout with Qoyl →
+            <button type="button" className="ssc-btn-primary" onClick={handleGetEverything} disabled={addingToShelf}>
+              {addingToShelf ? "adding to shelf…" : "checkout with Qoyl →"}
             </button>
           </>
         )}

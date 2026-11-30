@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { scoreTier, TIER_CLASSES } from "@/lib/compatibility";
 import type { CartItem } from "@/lib/styleCart";
-import { storeCart } from "@/lib/storeCart";
+import { useAuth } from "@/lib/auth-context";
 
 const BADGE_CLASS = "font-mono text-[7px] border border-[#d0d0d0] px-1 text-dark/60";
 const SELLER_LABEL: Record<CartItem["seller_type"], string> = {
@@ -96,19 +96,45 @@ const GROUP_ORDER: { type: CartItem["product_type"]; label: string }[] = [
 
 export default function CompleteYourLookCart({ cartId, items }: { cartId: string; items: CartItem[] }) {
   const router = useRouter();
+  const { user } = useAuth();
   const [shareState, setShareState] = useState<"idle" | "copied">("idle");
+  const [addingToShelf, setAddingToShelf] = useState(false);
 
   const purchasable = items.filter((i) => i.product_type !== "tutorial");
   const total = items.reduce((sum, i) => sum + (i.price_estimate ?? 0) * i.quantity, 0);
   const hasKnownPrice = items.some((i) => i.price_estimate != null);
 
-  function getEverything() {
+  async function getEverything() {
     if (purchasable.length === 0) return;
-    // Add all purchasable items to the Qoyl store cart and route to checkout.
-    // Qoyl fulfills the order — the customer never sees an external retailer.
-    for (const item of purchasable) {
-      storeCart.add(item);
+    if (!user?.id) {
+      router.push("/auth");
+      return;
     }
+    // POST each item to /api/shelf (persistent server-side shelf), then checkout.
+    // Qoyl fulfills the order — the customer never sees an external retailer.
+    setAddingToShelf(true);
+    try {
+      await Promise.all(
+        purchasable.map((item) =>
+          fetch("/api/shelf", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              user_id: user.id,
+              catalog_product_id: item.product_id ?? item.product_name,
+              product_name: item.product_name,
+              image_url: item.image_url ?? null,
+              price_usd: item.price_estimate ?? null,
+              compat_score: item.compat_score ?? null,
+              secondary_category_labels: item.secondary_category_labels ?? [],
+            }),
+          })
+        )
+      );
+    } catch {
+      // Non-fatal: proceed to checkout anyway
+    }
+    setAddingToShelf(false);
     router.push("/store/checkout");
   }
 
@@ -161,9 +187,10 @@ export default function CompleteYourLookCart({ cartId, items }: { cartId: string
         <button
           type="button"
           onClick={getEverything}
-          className="flex-1 bg-dark py-3.5 text-center font-mono text-[12px] lowercase text-white transition-colors hover:bg-bronze2"
+          disabled={addingToShelf}
+          className="flex-1 bg-dark py-3.5 text-center font-mono text-[12px] lowercase text-white transition-colors hover:bg-bronze2 disabled:opacity-60"
         >
-          checkout with Qoyl →
+          {addingToShelf ? "adding to shelf…" : "checkout with Qoyl →"}
         </button>
         <button
           type="button"

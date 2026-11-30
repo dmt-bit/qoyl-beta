@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useAuth } from "@/lib/auth-context";
 import type { CartItem } from "@/lib/styleCart";
-import { storeCart, type StoreCartEntry } from "@/lib/storeCart";
 
 // ─── Shipping form state ───────────────────────────────────────────────────
 type ShippingForm = {
@@ -32,7 +31,9 @@ export default function StoreCheckoutPage() {
   const { user } = useAuth();
   const router   = useRouter();
 
-  const [entries, setEntries]       = useState<StoreCartEntry[]>([]);
+  // Items come from /api/shelf — the persistent server-side shelf.
+  // Each item already has quantity baked in.
+  const [items, setItems]           = useState<CartItem[]>([]);
   const [cartId, setCartId]         = useState<string>("");
   const [loading, setLoading]       = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -40,69 +41,68 @@ export default function StoreCheckoutPage() {
   const [form, setForm]             = useState<ShippingForm>(EMPTY_FORM);
   const [formErrors, setFormErrors] = useState<Partial<ShippingForm>>({});
 
-  // Load cart from localStorage, hydrate prices, and fetch cart_id for the order
+  // Load shelf items from /api/shelf (the single source of truth)
   useEffect(() => {
-    const loaded = storeCart.getAll();
+    if (!user?.id) {
+      setLoading(false);
+      return;
+    }
 
-    // Kick off price hydration for items missing price_estimate
-    const rawItems = loaded.map((e) => e.item);
-    const needsPricing = rawItems.some((i) => i.price_estimate == null || i.price_estimate === 0);
+    async function loadShelf() {
+      try {
+        const r = await fetch(`/api/shelf?user_id=${user!.id}`);
+        const json = await r.json();
+        const shelfItems: CartItem[] = (json.items ?? []).map((i: CartItem) => ({
+          ...i,
+          quantity: i.quantity ?? 1,
+        }));
 
-    async function hydrateAndInit() {
-      let hydrated = loaded;
+        // Kick off price hydration for items missing price_estimate
+        const needsPricing = shelfItems.some((i) => i.price_estimate == null || i.price_estimate === 0);
+        let hydrated = shelfItems;
 
-      if (needsPricing) {
-        try {
-          const res = await fetch("/api/store/price-items", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ items: rawItems }),
-          });
-          if (res.ok) {
-            const { prices } = await res.json() as {
-              prices: { product_id: string | null; product_name: string; price: number | null }[];
-            };
-            // Merge resolved prices back into entries
-            hydrated = loaded.map((entry) => {
-              if (entry.item.price_estimate != null && entry.item.price_estimate > 0) return entry;
-              const resolved = prices.find(
-                (p) => p.product_id
-                  ? p.product_id === entry.item.product_id
-                  : p.product_name === entry.item.product_name
-              );
-              if (resolved?.price != null) {
-                return { ...entry, item: { ...entry.item, price_estimate: resolved.price } };
-              }
-              return entry;
+        if (needsPricing) {
+          try {
+            const res = await fetch("/api/store/price-items", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ items: shelfItems }),
             });
+            if (res.ok) {
+              const { prices } = await res.json() as {
+                prices: { product_id: string | null; product_name: string; price: number | null }[];
+              };
+              hydrated = shelfItems.map((item) => {
+                if (item.price_estimate != null && item.price_estimate > 0) return item;
+                const resolved = prices.find(
+                  (p) => p.product_id
+                    ? p.product_id === item.product_id
+                    : p.product_name === item.product_name
+                );
+                if (resolved?.price != null) {
+                  return { ...item, price_estimate: resolved.price };
+                }
+                return item;
+              });
+            }
+          } catch {
+            // Non-fatal: show items without prices rather than blocking checkout
           }
-        } catch {
-          // Non-fatal: show items without prices rather than blocking checkout
         }
-      }
 
-      setEntries(hydrated);
-
-      if (user?.id) {
-        try {
-          const r = await fetch(`/api/shelf?user_id=${user.id}`);
-          const json = await r.json();
-          setCartId(json.cart_id ?? "");
-        } catch {
-          // cart_id is optional; checkout still works without it
-        }
+        setItems(hydrated);
+        setCartId(json.cart_id ?? "");
+      } catch {
+        setItems([]);
       }
       setLoading(false);
     }
 
-    hydrateAndInit();
+    loadShelf();
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Flatten entries to CartItem[] with quantity baked in
-  const items: CartItem[] = entries.map((e) => ({ ...e.item, quantity: e.quantity }));
-
   // Derived totals
-  const subtotal    = entries.reduce((s, e) => s + (e.item.price_estimate ?? 0) * e.quantity, 0);
+  const subtotal    = items.reduce((s, i) => s + (i.price_estimate ?? 0) * (i.quantity ?? 1), 0);
   const serviceFee  = subtotal * 0.1;
   const total       = subtotal + serviceFee;
 
@@ -116,6 +116,45 @@ export default function StoreCheckoutPage() {
     if (!form.postal_code.trim()) errs.postal_code = "ZIP is required";
     setFormErrors(errs);
     return Object.keys(errs).length === 0;
+  }
+
+  // ── Remove item from shelf ───────────────────────────────────────────────
+  async function removeItem(productId: string | null | undefined, productName: string) {
+    // Optimistically update UI
+    setItems((prev) => prev.filter((i) =>
+      productId ? i.product_id !== productId : i.product_name !== productName
+    ));
+    // Persist via /api/shelf DELETE (best-effort)
+    if (user?.id) {
+      try {
+        await fetch("/api/shelf", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: user.id, product_id: productId, product_name: productName }),
+        });
+      } catch {
+        // non-fatal
+      }
+    }
+  }
+
+  // ── Update quantity on shelf ─────────────────────────────────────────────
+  async function setQuantity(productId: string | null | undefined, productName: string, qty: number) {
+    setItems((prev) => prev.map((i) => {
+      const matches = productId ? i.product_id === productId : i.product_name === productName;
+      return matches ? { ...i, quantity: qty } : i;
+    }));
+    if (user?.id) {
+      try {
+        await fetch("/api/shelf", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: user.id, product_id: productId, product_name: productName, quantity: qty }),
+        });
+      } catch {
+        // non-fatal
+      }
+    }
   }
 
   // ── Submit → /api/store/checkout ─────────────────────────────────────────
@@ -152,8 +191,6 @@ export default function StoreCheckoutPage() {
       if (!res.ok || !data.url) {
         throw new Error(data.error ?? "Failed to start checkout.");
       }
-      // Clear the cart and redirect to Stripe Checkout
-      storeCart.clear();
       window.location.href = data.url;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -224,13 +261,13 @@ export default function StoreCheckoutPage() {
     );
   }
 
-  if (!loading && !entries.length) {
+  if (!loading && !items.length) {
     return (
       <PageShell>
         <EmptyState
-          title="Your cart is empty"
-          body="Tap &quot;Add to Qoyl cart&quot; on any product in your shelf, then come back here to check out."
-          action={{ label: "Back to my shelf", href: "/dashboard" }}
+          title="Your shelf is empty"
+          body="Add products to your shelf first, then come back here to check out."
+          action={{ label: "Browse the catalog", href: "/store" }}
         />
       </PageShell>
     );
@@ -292,20 +329,17 @@ export default function StoreCheckoutPage() {
             <section>
               <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 20,
                 fontWeight: 400, color: "#1A1510", margin: "0 0 16px" }}>
-                {entries.length} {entries.length === 1 ? "item" : "items"}
+                {items.length} {items.length === 1 ? "item" : "items"}
               </h2>
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {entries.map((entry) => (
+                {items.map((item) => (
                   <ItemRow
-                    key={entry.item.product_id ?? entry.item.product_name}
-                    entry={entry}
-                    onRemove={(id) => {
-                      storeCart.remove(id);
-                      setEntries(storeCart.getAll());
-                    }}
-                    onQtyChange={(id, qty) => {
-                      storeCart.setQuantity(id, qty);
-                      setEntries(storeCart.getAll());
+                    key={item.product_id ?? item.product_name}
+                    item={item}
+                    onRemove={() => removeItem(item.product_id, item.product_name)}
+                    onQtyChange={(qty) => {
+                      if (qty < 1) removeItem(item.product_id, item.product_name);
+                      else setQuantity(item.product_id, item.product_name, qty);
                     }}
                   />
                 ))}
@@ -392,13 +426,12 @@ function PageShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ItemRow({ entry, onRemove, onQtyChange }: {
-  entry: StoreCartEntry;
-  onRemove: (id: string) => void;
-  onQtyChange: (id: string, qty: number) => void;
+function ItemRow({ item, onRemove, onQtyChange }: {
+  item: CartItem;
+  onRemove: () => void;
+  onQtyChange: (qty: number) => void;
 }) {
-  const { item, quantity } = entry;
-  const id = item.product_id ?? item.product_name;
+  const quantity = item.quantity ?? 1;
   return (
     <div style={{ display: "flex", gap: 12, alignItems: "center",
       background: "white", borderRadius: 12, padding: "12px 14px",
@@ -427,14 +460,14 @@ function ItemRow({ entry, onRemove, onQtyChange }: {
         )}
         {/* Qty stepper */}
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
-          <button onClick={() => quantity > 1 ? onQtyChange(id, quantity - 1) : onRemove(id)}
+          <button onClick={() => quantity > 1 ? onQtyChange(quantity - 1) : onRemove()}
             style={{ width: 22, height: 22, borderRadius: "50%", border: "1px solid #E0D8CE",
               background: "none", cursor: "pointer", fontSize: 14, lineHeight: 1,
               color: "#7A6E65", display: "flex", alignItems: "center", justifyContent: "center" }}>
             {quantity === 1 ? "×" : "−"}
           </button>
           <span style={{ fontSize: 13, color: "#1A1510", minWidth: 16, textAlign: "center" }}>{quantity}</span>
-          <button onClick={() => onQtyChange(id, quantity + 1)}
+          <button onClick={() => onQtyChange(quantity + 1)}
             style={{ width: 22, height: 22, borderRadius: "50%", border: "1px solid #E0D8CE",
               background: "none", cursor: "pointer", fontSize: 14, lineHeight: 1,
               color: "#7A6E65", display: "flex", alignItems: "center", justifyContent: "center" }}>
