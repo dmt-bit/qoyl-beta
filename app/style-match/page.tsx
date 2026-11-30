@@ -8,7 +8,6 @@ import { COMMUNITY_PREFILL_KEY } from "@/components/CommunityGrid";
 import TryOnModal from "@/components/TryOnModal";
 import PostCard, { Post } from "@/components/PostCard";
 import BrandLogo from "@/components/BrandLogo";
-import StylistRecommendationBlock from "@/components/StylistRecommendationBlock";
 import { useAuth } from "@/lib/auth-context";
 import { TIER_CLASSES, curlFamily, scoreTier, type CurlFamily } from "@/lib/compatibility";
 import {
@@ -91,38 +90,6 @@ type YouTubeVideo = {
   thumbnailUrl: string;
 };
 
-type StructuredService = {
-  name: string;
-  price_min: number | null;
-  price_max: number | null;
-  duration_min: number | null;
-  duration_max: number | null;
-  deposit_required: boolean;
-  deposit_amount: number | null;
-  hair_addition_types?: string[];
-  notes: string | null;
-};
-
-type Stylist = {
-  id: string;
-  displayName: string;
-  salonName: string | null;
-  photoUrl: string | null;
-  bookingUrl: string | null;
-  matchedService: StructuredService | null;
-  hasAnyServices: boolean;
-  otherServiceNames: string[];
-};
-
-type MarketEstimate = {
-  styleName: string;
-  priceMin: number;
-  priceMax: number;
-  durationMin: number;
-  durationMax: number;
-  priceNotes: string | null;
-  factors: string[];
-};
 
 type StyleRow = {
   id: string;
@@ -159,7 +126,7 @@ type PageState =
   | "confirm"
   | "installType"
   | "results";
-type ResultTab = "tutorials" | "color" | "shopping" | "stylist";
+type ResultTab = "tutorials" | "color" | "shopping";
 
 // Vibe tags for the inspo browse filters. The `styles` table has no
 // vibe column - this is editorial curation keyed by slug, not a
@@ -354,102 +321,6 @@ function Toast({ message }: { message: string }) {
   );
 }
 
-// Full-width bronze-bordered card above the results tabs (item 5),
-// consolidating the "Share with your stylist" flow (items 1 and 3) into
-// one place: opening the public summary page, and the three sharing
-// mechanisms for it. compact renders a smaller version for re-use at
-// the top of the Book a Stylist tab (item 1's second placement).
-function ShareWithStylistCard({
-  matchId,
-  onShowToast,
-  compact = false,
-}: {
-  matchId: string | null;
-  onShowToast: (message: string) => void;
-  compact?: boolean;
-}) {
-  if (!matchId) return null;
-  const summaryUrl = typeof window !== "undefined" ? `${window.location.origin}/style-match/summary/${matchId}` : "";
-
-  function openSummary() {
-    window.open(`/style-match/summary/${matchId}`, "_blank", "noopener,noreferrer");
-  }
-
-  async function handleCopyLink() {
-    try {
-      await navigator.clipboard.writeText(summaryUrl);
-      onShowToast("Copied!");
-    } catch {
-      onShowToast("Couldn't copy - long-press the link instead");
-    }
-  }
-
-  function handleDownloadPdf() {
-    // Opens the print-optimized public summary with ?autoprint=1, which
-    // tells the summary page to call window.print() automatically once
-    // the content has loaded. This is more reliable than attaching a
-    // "load" listener to the opened window from here, which browsers
-    // block in several cross-origin and popup contexts.
-    window.open(`/style-match/summary/${matchId}?autoprint=1`, "_blank", "noopener,noreferrer");
-  }
-
-  async function handleShareText() {
-    const text = `Here is my style reference for our appointment: ${summaryUrl}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ text });
-      } catch {
-        // User cancelled the share sheet - not an error.
-      }
-    } else {
-      await handleCopyLink();
-    }
-  }
-
-  return (
-    <div className={`rounded-xl border border-bronze/40 bg-bronze/5 ${compact ? "p-4" : "p-5"}`}>
-      <p className={`font-serif text-dark ${compact ? "text-base" : "text-xl font-semibold"}`}>
-        Share this style with your stylist →
-      </p>
-      {!compact && (
-        <p className="mt-1 text-sm text-dark/70">
-          Send your stylist a summary of this style, your hair profile, and service estimate
-          before you book.
-        </p>
-      )}
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={openSummary}
-          className="bg-bronze px-4 py-2 text-xs font-semibold text-cream transition-colors hover:bg-bronze2"
-        >
-          Generate summary →
-        </button>
-        <button
-          type="button"
-          onClick={handleCopyLink}
-          className="border border-bronze/40 px-4 py-2 text-xs font-medium text-dark/80 transition-colors hover:border-bronze"
-        >
-          Copy link →
-        </button>
-        <button
-          type="button"
-          onClick={handleDownloadPdf}
-          className="border border-bronze/40 px-4 py-2 text-xs font-medium text-dark/80 transition-colors hover:border-bronze"
-        >
-          Download as PDF →
-        </button>
-        <button
-          type="button"
-          onClick={handleShareText}
-          className="border border-bronze/40 px-4 py-2 text-xs font-medium text-dark/80 transition-colors hover:border-bronze"
-        >
-          Share via text →
-        </button>
-      </div>
-    </div>
-  );
-}
 
 // Same selectable-card style as ProfileForOption on the profile form.
 function SelectableCard({
@@ -863,19 +734,6 @@ function StyleMatchContent() {
   // style + the viewer's hair family, which is most styles/most users
   // at launch (only beach-waves/wash-and-go/silk-press are seeded).
   const [styleTranslation, setStyleTranslation] = useState<StyleTranslation | null>(null);
-  const [stylists, setStylists] = useState<Stylist[]>([]);
-  // Item 8 - filters to stylists whose matched service lists
-  // "human_hair_only" in hair_addition_types. That field isn't
-  // collected by the (separate, out-of-scope) qoyl-business stylist
-  // form yet, so this currently shows nothing for any real stylist -
-  // the toggle is wired and ready for when that data starts flowing in.
-  const [humanHairOnlyFilter, setHumanHairOnlyFilter] = useState(false);
-  const [stylistsLoading, setStylistsLoading] = useState(false);
-  const [marketEstimate, setMarketEstimate] = useState<MarketEstimate | null>(null);
-  // City resolved inside loadStylists below - kept in state too so the
-  // "recommend a stylist" empty state (components/StylistRecommendationBlock.tsx)
-  // can pre-fill its city field without re-resolving the zip lookup itself.
-  const [stylistCityLabel, setStylistCityLabel] = useState<string | null>(null);
 
   // Virtual hair try-on
   const [tryOnOpen, setTryOnOpen] = useState(false);
@@ -888,8 +746,8 @@ function StyleMatchContent() {
   const [disambigAlternativeImage, setDisambigAlternativeImage] = useState<string | null>(null);
 
   const completedRef = useRef(false);
-  const [savingChoice, setSavingChoice] = useState<"diy" | "stylist" | null>(null);
-  const [savedChoice, setSavedChoice] = useState<"diy" | "stylist" | null>(null);
+  const [savingChoice, setSavingChoice] = useState<"diy" | null>(null);
+  const [savedChoice, setSavedChoice] = useState<"diy" | null>(null);
 
   // Inspo mode state (Part 5)
   const [inspoStyles, setInspoStyles] = useState<StyleRow[]>([]);
@@ -920,7 +778,6 @@ function StyleMatchContent() {
     setYoutubeVideos([]);
     setColorVideos([]);
     setShoppingList(null);
-    setStylists([]);
     setMatchId(null);
     setSavedStyleId(null);
     completedRef.current = false;
@@ -1361,46 +1218,13 @@ function StyleMatchContent() {
           detectedColor: detected!.detected_color ?? detected!.natural_hair_color ?? null,
           naturalHairColor: detected!.natural_hair_color ?? null,
           hairLength: detected!.hair_length ?? null,
+          // Include color product categories when user opted into color
+          // AND the detected style has a color treatment component.
+          includesColor: colorMatch === true && Boolean(detected!.has_color_treatment),
         });
         if (!cancelled) setShoppingList(list);
       } finally {
         if (!cancelled) setShoppingLoading(false);
-      }
-    }
-
-    async function loadStylists() {
-      setStylistsLoading(true);
-      try {
-        const cityState = await lookupCityState(hairProfile!.zip_code);
-        if (!cityState) {
-          if (!cancelled) setStylists([]);
-          return;
-        }
-        if (!cancelled) setStylistCityLabel(cityState.city);
-        const params = new URLSearchParams({
-          city: cityState.city,
-          curl_type: curlType,
-          style_name: detected!.style_name,
-        });
-        const res = await fetch(`/api/style-match/stylists?${params.toString()}`);
-        const data = await res.json();
-        const fetchedStylists: Stylist[] = data.stylists ?? [];
-        if (!cancelled) setStylists(fetchedStylists);
-
-        // No Qoyl stylist in this city at all - fall back to the market
-        // rate estimate for the "Book a Stylist" tab (item 6's third
-        // case) rather than leaving it empty.
-        if (fetchedStylists.length === 0) {
-          const estimateRes = await fetch(
-            `/api/style-match/price-estimate?style_name=${encodeURIComponent(detected!.style_name)}`
-          );
-          const estimateData = await estimateRes.json();
-          if (!cancelled) setMarketEstimate(estimateData.estimate ?? null);
-        } else if (!cancelled) {
-          setMarketEstimate(null);
-        }
-      } finally {
-        if (!cancelled) setStylistsLoading(false);
       }
     }
 
@@ -1409,7 +1233,6 @@ function StyleMatchContent() {
       loadShoppingList(translation);
     });
     loadColorTab();
-    loadStylists();
 
     return () => {
       cancelled = true;
@@ -1481,10 +1304,10 @@ function StyleMatchContent() {
       .catch((err) => console.error("[style-match] cart assembly failed:", err));
   }, [shoppingList, matchId, detected, selectedInstallType, user, youtubeVideos]);
 
-  async function handleComplete(choice: "diy" | "stylist", stylistId: string | null) {
+  async function handleComplete() {
     if (!user || !detected || !matchId || completedRef.current) return;
     completedRef.current = true;
-    setSavingChoice(choice);
+    setSavingChoice("diy");
 
     try {
       const res = await fetch("/api/style-match/complete", {
@@ -1496,11 +1319,11 @@ function StyleMatchContent() {
           detected_style: detected.style_name,
           tutorials: { posts: internalTutorials.map((p) => p.slug), youtube: youtubeVideos },
           shopping_list: shoppingList,
-          stylist_id: stylistId,
-          choice,
+          stylist_id: null,
+          choice: "diy",
         }),
       });
-      if (res.ok) setSavedChoice(choice);
+      if (res.ok) setSavedChoice("diy");
       else completedRef.current = false;
     } catch {
       completedRef.current = false;
@@ -2771,12 +2594,8 @@ function StyleMatchContent() {
               </div>
             )}
 
-            <div className="mt-6">
-              <ShareWithStylistCard matchId={matchId} onShowToast={showToast} />
-            </div>
-
             <div className="mt-6 flex flex-wrap gap-2 border-b border-bronze/20">
-              {(["tutorials", "color", "shopping", "stylist"] as ResultTab[])
+              {(["tutorials", "color", "shopping"] as ResultTab[])
                 .filter((tab) => tab !== "color" || colorMatch === true)
                 .map((tab) => (
                   <button
@@ -2791,12 +2610,37 @@ function StyleMatchContent() {
                       ? "Tutorials"
                       : tab === "color"
                       ? "Color"
-                      : tab === "shopping"
-                      ? "Shopping List"
-                      : "Book a Stylist"}
+                      : "Shopping List"}
                   </button>
                 ))}
             </div>
+
+            {selectedInstallType === "custom_wig" && (
+              <div className="mt-5 border border-bronze/40 bg-cream/40 px-5 py-4">
+                <p className="font-sans font-bold lowercase text-dark" style={{ fontSize: "14px", letterSpacing: "-0.2px" }}>
+                  ready to order your custom unit?
+                </p>
+                <p className="mt-1 font-sans lowercase text-dark/60" style={{ fontSize: "13px" }}>
+                  get a wig made specifically for this look, your measurements and your preferences.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <a
+                    href="/custom-wig"
+                    className="inline-flex items-center gap-1.5 bg-dark px-4 py-2.5 font-sans font-bold lowercase text-white transition-colors hover:bg-[#333]"
+                    style={{ fontSize: "13px" }}
+                  >
+                    start my custom wig →
+                  </a>
+                  <a
+                    href="/store?category=wigs"
+                    className="inline-flex items-center gap-1.5 border border-dark/30 px-4 py-2.5 font-sans font-semibold lowercase text-dark transition-colors hover:border-dark"
+                    style={{ fontSize: "13px" }}
+                  >
+                    browse ready-to-wear wigs
+                  </a>
+                </div>
+              </div>
+            )}
 
             {activeTab === "tutorials" && (
               <div className="mt-6 space-y-8">
@@ -3210,31 +3054,22 @@ function StyleMatchContent() {
                           </li>
                         ))}
                         {shoppingList.hairCare.length === 0 && shoppingList.brandProducts.length === 0 && (
-                          <p className="text-sm text-dark/50">No matching products found yet.</p>
+                          <li className="border border-bronze/20 bg-cream/40 px-4 py-4">
+                            <p className="text-sm font-medium text-dark">find products for this style</p>
+                            <p className="mt-1 text-xs text-dark/60">
+                              browse the qoyl store for curated picks matched to your hair type
+                            </p>
+                            <a
+                              href="/store"
+                              className="mt-3 inline-flex items-center gap-1.5 bg-bronze px-3 py-1.5 font-sans font-semibold lowercase text-cream transition-colors hover:bg-bronze2"
+                              style={{ fontSize: "12px" }}
+                            >
+                              browse qoyl store →
+                            </a>
+                          </li>
                         )}
                       </ul>
                     </div>
-
-                    {shoppingList.amazonFallback.length > 0 && (
-                      <div>
-                        <ul className="mt-1 space-y-1.5">
-                          {shoppingList.amazonFallback.map((item) => (
-                            <li
-                              key={item.name}
-                              className="flex items-center justify-between rounded-lg border border-cream/10 bg-white/40 px-3 py-2"
-                            >
-                              <div>
-                                <p className="text-xs text-dark/70">{item.name}</p>
-                                <p className="text-[10px] uppercase tracking-wide text-dark/30">Search Amazon</p>
-                              </div>
-                              <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-xs text-dark/50 underline shrink-0">
-                                View →
-                              </a>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
 
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-widest text-bronze">Tools</p>
@@ -3297,7 +3132,7 @@ function StyleMatchContent() {
 
                     <button
                       type="button"
-                      onClick={() => handleComplete("diy", null)}
+                      onClick={() => handleComplete()}
                       disabled={savingChoice === "diy" || savedChoice !== null || !matchId}
                       className="w-full bg-bronze py-3 text-sm font-semibold text-cream transition-colors hover:bg-bronze2 disabled:opacity-60"
                     >
@@ -3308,135 +3143,6 @@ function StyleMatchContent() {
               </div>
             )}
 
-            {activeTab === "stylist" && (
-              <div className="mt-6 space-y-4">
-                <ShareWithStylistCard matchId={matchId} onShowToast={showToast} compact />
-
-                {stylistsLoading && <p className="text-sm text-dark/50">Finding stylists near you...</p>}
-
-                {!stylistsLoading && stylists.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setHumanHairOnlyFilter((prev) => !prev)}
-                    aria-pressed={humanHairOnlyFilter}
-                    className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                      humanHairOnlyFilter
-                        ? "border-bronze bg-bronze/20 text-cream"
-                        : "border-bronze/40 text-dark/70 hover:border-bronze"
-                    }`}
-                  >
-                    Human hair installs only
-                  </button>
-                )}
-
-                {!stylistsLoading &&
-                  humanHairOnlyFilter &&
-                  stylists.filter((s) => s.matchedService?.hair_addition_types?.includes("human_hair_only"))
-                    .length === 0 && (
-                    <p className="text-xs text-dark/50">
-                      No stylists have marked human hair services for this style yet.
-                    </p>
-                  )}
-
-                {!stylistsLoading &&
-                  stylists
-                    .filter(
-                      (s) =>
-                        !humanHairOnlyFilter ||
-                        s.matchedService?.hair_addition_types?.includes("human_hair_only")
-                    )
-                    .map((stylist) => (
-                    <div key={stylist.id} className="rounded-xl border border-bronze/30 p-5">
-                      <div className="flex items-start gap-4">
-                        <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-full bg-[#f5f5f5]">
-                          {stylist.photoUrl && <Image src={stylist.photoUrl} alt={stylist.displayName} fill className="object-cover" />}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-serif text-lg text-dark">{stylist.displayName}</p>
-                          {stylist.salonName && <p className="text-sm text-dark/60">{stylist.salonName}</p>}
-                        </div>
-                      </div>
-
-                      {stylist.matchedService ? (
-                        <div className="mt-3 bg-bronze/10 px-3 py-2.5">
-                          <p className="text-sm font-medium text-dark">
-                            {stylist.matchedService.name}
-                            {stylist.matchedService.price_min != null &&
-                              `: $${stylist.matchedService.price_min}-${stylist.matchedService.price_max ?? stylist.matchedService.price_min}`}
-                            {stylist.matchedService.duration_min != null &&
-                              ` · ${stylist.matchedService.duration_min}-${stylist.matchedService.duration_max} hours`}
-                          </p>
-                          {stylist.matchedService.deposit_required && (
-                            <p className="mt-1 text-xs text-dark/60">
-                              Deposit: {stylist.matchedService.deposit_amount != null ? `$${stylist.matchedService.deposit_amount}` : "Required"} to book
-                            </p>
-                          )}
-                        </div>
-                      ) : stylist.hasAnyServices ? (
-                        <div className="mt-3 bg-bronze/10 px-3 py-2.5">
-                          <p className="text-sm text-dark/80">
-                            Contact for pricing on {detected?.style_name}
-                          </p>
-                          {stylist.otherServiceNames.length > 0 && (
-                            <p className="mt-1 text-xs text-dark/50">
-                              Other services: {stylist.otherServiceNames.join(", ")}
-                            </p>
-                          )}
-                        </div>
-                      ) : null}
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleComplete("stylist", stylist.id);
-                          if (stylist.bookingUrl) window.open(stylist.bookingUrl, "_blank", "noopener,noreferrer");
-                        }}
-                        disabled={savingChoice === "stylist" || !matchId}
-                        className="mt-4 w-full bg-bronze py-3 text-sm font-semibold text-cream transition-colors hover:bg-bronze2 disabled:opacity-60"
-                      >
-                        {savedChoice === "stylist" ? "Booking request sent ✓" : "Book →"}
-                      </button>
-                    </div>
-                  ))}
-
-                {!stylistsLoading && stylists.length === 0 && (
-                  <div className="rounded-xl border border-bronze/30 p-5">
-                    <p className="text-sm text-dark/80">
-                      No Qoyl stylists in your area yet for this style. Here is what to expect
-                      when booking locally:
-                    </p>
-
-                    {marketEstimate ? (
-                      <div className="mt-4 bg-bronze/10 px-4 py-3">
-                        <p className="text-sm font-medium text-dark">
-                          General market rate for {marketEstimate.styleName}
-                        </p>
-                        <p className="mt-1 text-sm text-dark/70">
-                          ${marketEstimate.priceMin}-{marketEstimate.priceMax} ·{" "}
-                          {marketEstimate.durationMin}-{marketEstimate.durationMax} hours
-                        </p>
-                        {marketEstimate.priceNotes && (
-                          <p className="mt-1 text-xs text-dark/50">{marketEstimate.priceNotes}</p>
-                        )}
-                      </div>
-                    ) : (
-                      <p className="mt-3 text-sm text-dark/50">
-                        No market estimate available for this style yet.
-                      </p>
-                    )}
-
-                    <div className="mt-4">
-                      <StylistRecommendationBlock
-                        userId={user?.id ?? null}
-                        curlType={hairProfile?.curl_type ?? null}
-                        city={stylistCityLabel}
-                        styleSpecialty={detected?.style_name ?? null}
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
 
           {cartId && cartItems.length > 0 && (

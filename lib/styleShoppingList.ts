@@ -1190,13 +1190,29 @@ export async function buildStyleShoppingList(input: {
   // identical to whatever the detected style's own category guesses
   // produced, regardless of what the user actually picked.
   installType?: InstallType | null;
+  // When true (user opted into color during the deep survey AND the
+  // detected style has a color component), color-treatment product
+  // categories are prepended to the shopping list so developer, dye and
+  // toner picks appear alongside the rest of the hair care section.
+  includesColor?: boolean;
 }): Promise<StyleShoppingList> {
   const baseCategorySlugs = pickCategoriesForStyle(
     input.styleName,
     input.styleDescription,
     input.translationProductsNeeded
   );
-  const categorySlugs = prioritizeCategoriesForInstallType(baseCategorySlugs, input.installType ?? null);
+  // Color categories prepended when the user opted in - "hair-dye" and
+  // "developer" are real categories.slug values in the catalog; "toner"
+  // is included for color-treated styles that often need toning after
+  // coloring. Prepended (not appended) so they appear first in the
+  // Hair Care Products section, which processes slugs in order.
+  const colorSlugs: string[] = input.includesColor
+    ? ["hair-dye", "developer", "toner"]
+    : [];
+  const slugsWithColor = colorSlugs.length > 0
+    ? Array.from(new Set([...colorSlugs, ...baseCategorySlugs]))
+    : baseCategorySlugs;
+  const categorySlugs = prioritizeCategoriesForInstallType(slugsWithColor, input.installType ?? null);
   const preference = input.hairAdditionPreference ?? null;
 
   const brandByCategory = await fetchBrandProducts(
