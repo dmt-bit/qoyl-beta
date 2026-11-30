@@ -1003,14 +1003,15 @@ function overlayCatalogAccessory(
 function catalogToolToShoppingTool(tool: HairTool): StyleShoppingTool {
   return {
     name: tool.name,
-    url: amazonSearch(tool.amazon_search),
-    retailer: "Amazon",
+    // No external retailer link — Qoyl fulfills tools directly.
+    url: "/store/checkout",
+    retailer: "Qoyl",
     whyItMatters: tool.why_it_matters,
     priceRange: tool.price_range,
   };
 }
-function plainTool(name: string, url: string, retailer: string): StyleShoppingTool {
-  return { name, url, retailer, whyItMatters: null, priceRange: null };
+function plainTool(name: string, _url: string, _retailer: string): StyleShoppingTool {
+  return { name, url: "/store/checkout", retailer: "Qoyl", whyItMatters: null, priceRange: null };
 }
 
 // A style_translations row's tools_needed is free text authored per

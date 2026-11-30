@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
-import { amazonSearch } from "@/lib/styleShoppingList";
 import { curlFamily } from "@/lib/compatibility";
 import type { CartItem } from "@/lib/styleCart";
 
@@ -258,19 +257,14 @@ export async function POST(request: Request) {
 
     usedProductIds.add(best.id);
 
-    const brandObj = Array.isArray(best.catalog_brands)
-      ? best.catalog_brands[0]
-      : best.catalog_brands;
-    const brandName = brandObj?.name ?? "";
-    const amazonUrl = amazonSearch(`${brandName} ${best.name}`.trim());
-
     items.push({
       product_id: best.id,
       product_name: best.name,
       product_type: "product",
-      seller_type: "amazon",
-      seller_url: amazonUrl,
-      affiliate_url: amazonUrl,
+      // Qoyl fulfills all shelf products — no external retailer link exposed.
+      seller_type: "qoyl_seller",
+      seller_url: "/store/checkout",
+      affiliate_url: null,
       price_estimate: best.price_usd ?? null,
       compat_score: (hasAverageScore ? (best as CatalogRow & { average_score?: number | null }).average_score : null) ?? null,
       quantity: 1,

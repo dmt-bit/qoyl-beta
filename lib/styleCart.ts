@@ -1,4 +1,4 @@
-import { amazonSearch, type StyleShoppingList } from "@/lib/styleShoppingList";
+import type { StyleShoppingList } from "@/lib/styleShoppingList";
 import type { YouTubeVideoSummary } from "@/lib/styleMatchSummary";
 import type { InstallType } from "@/lib/installTypes";
 
@@ -91,14 +91,17 @@ function buildFakeHairItem(shoppingList: StyleShoppingList): CartItem | null {
 
   const generic = shoppingList.fakeHair[0];
   if (generic) {
+    // No vendor partnership yet — Qoyl fulfills generically.
+    // Parse a midpoint estimate from the priceRange string when available.
+    const genericMid = parseMidPrice(generic.priceRange ?? null);
     return {
       product_id: null,
       product_name: generic.name,
       product_type: "fake_hair",
-      seller_type: "amazon",
-      seller_url: generic.url,
-      affiliate_url: generic.url,
-      price_estimate: null,
+      seller_type: "qoyl_seller",
+      seller_url: "/store/checkout",
+      affiliate_url: null,
+      price_estimate: genericMid,
       compat_score: null,
       quantity: 1,
       status: "pending",
@@ -122,15 +125,15 @@ function buildProductItems(shoppingList: StyleShoppingList, priceByProductId: Ma
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_PRODUCTS)
     .map((item) => {
-      const amazonUrl = amazonSearch(`${item.brand} ${item.name}`);
       return {
         product_id: item.catalogProductId,
         product_name: item.name,
         product_type: "product",
-        seller_type: "amazon",
-        seller_url: amazonUrl,
-        affiliate_url: amazonUrl,
-        price_estimate: priceByProductId.get(item.catalogProductId) ?? null,
+        // Qoyl fulfills all products — no external retailer link exposed.
+        seller_type: "qoyl_seller",
+        seller_url: "/store/checkout",
+        affiliate_url: null,
+        price_estimate: priceByProductId.get(item.catalogProductId) ?? item.price_usd ?? null,
         compat_score: item.score,
         quantity: 1,
         status: "pending",
@@ -151,15 +154,26 @@ function buildProductItems(shoppingList: StyleShoppingList, priceByProductId: Ma
 // install-type-specific filter to plug into without changing every
 // call site) - just not into this particular function, which doesn't
 // need it.
+// Parse a midpoint price estimate from a "$lo-hi" range string.
+// Returns null when the string is absent or unparseable.
+function parseMidPrice(range: string | null): number | null {
+  if (!range) return null;
+  const nums = range.replace(/[$,]/g, "").split("-").map(Number).filter((n) => !isNaN(n) && n > 0);
+  if (nums.length === 0) return null;
+  if (nums.length === 1) return nums[0];
+  return Math.round((nums[0] + nums[nums.length - 1]) / 2);
+}
+
 function buildToolItems(shoppingList: StyleShoppingList): CartItem[] {
   return shoppingList.tools.map((tool) => ({
     product_id: null,
     product_name: tool.name,
     product_type: "tool",
-    seller_type: "amazon",
-    seller_url: tool.url,
-    affiliate_url: tool.url,
-    price_estimate: null,
+    // Qoyl fulfills tools directly — no external retailer link exposed to customer.
+    seller_type: "qoyl_seller",
+    seller_url: "/store/checkout",
+    affiliate_url: null,
+    price_estimate: parseMidPrice(tool.priceRange ?? null),
     compat_score: null,
     quantity: 1,
     status: "pending",

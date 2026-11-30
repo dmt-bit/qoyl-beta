@@ -163,7 +163,7 @@ export default function CompleteYourLookCart({ cartId, items }: { cartId: string
           onClick={getEverything}
           className="flex-1 bg-dark py-3.5 text-center font-mono text-[12px] lowercase text-white transition-colors hover:bg-bronze2"
         >
-          get everything →
+          checkout with Qoyl →
         </button>
         <button
           type="button"

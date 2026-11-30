@@ -642,7 +642,7 @@ export default function ShowerShelfCart({
               {shareState === "copied" ? "copied ✓" : "share"}
             </button>
             <button type="button" className="ssc-btn-primary" onClick={handleGetEverything}>
-              get remaining →
+              checkout with Qoyl →
             </button>
           </>
         )}

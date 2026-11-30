@@ -315,6 +315,24 @@ export const TOOLS_CATALOG: HairTool[] = [
     avoid_if: null,
     image_url: null,
   },
+
+  // ---- CUTTING TOOLS ---------------------------------------------------
+  {
+    id: "hair-shears",
+    name: "Hair Cutting Shears",
+    category: "styling",
+    priority: "optional",
+    hair_families: ["straight", "wavy", "curly", "coily", "extensions"],
+    description: "Professional-grade scissors designed specifically for cutting hair cleanly without crushing the shaft.",
+    why_it_matters:
+      "Regular craft scissors crush and split the hair shaft when cutting, causing split ends immediately. Hair shears have a beveled blade that slices cleanly. Useful for trimming your own ends at home between salon visits, cutting bangs, or dusting split ends.",
+    what_to_look_for:
+      "Stainless steel blade. 5.5-6.5 inch length is most versatile for home use. Keep them sharp and use only on hair — cutting anything else dulls the blade instantly.",
+    price_range: "$15-60",
+    amazon_search: "professional hair cutting shears scissors home use",
+    avoid_if: null,
+    image_url: null,
+  },
 ];
 
 export function findTool(id: string): HairTool | undefined {
