@@ -1746,7 +1746,7 @@ function StyleMatchContent() {
           </div>
 
           {/* Browse styles strip — anchored to bottom */}
-          <div style={{ pointerEvents: "auto", width: "100%" }}>
+          <div style={{ pointerEvents: "auto", width: "100%", marginBottom: "clamp(24px, 5vh, 48px)" }}>
             {/* label */}
             <div style={{ padding: "0 20px 10px", display: "flex", alignItems: "center", gap: 10 }}>
               <span style={{ fontSize: 10, letterSpacing: "0.12em", textTransform: "uppercase", color: "rgba(200,185,160,0.65)", fontWeight: 500 }}>
