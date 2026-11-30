@@ -16,7 +16,20 @@ export function keywordPriceFallback(item: CartItem): number | null {
     if (n.includes("bonnet") || n.includes("cap") || n.includes("wrap")) return 12.99;
     return 19.99;
   }
-  // Hair / fake_hair products
+  // fake_hair — wigs, extensions, braiding hair, color
+  if (item.product_type === "fake_hair") {
+    if (n.includes("wig") || n.includes("lace front") || n.includes("full lace")) return 89.99;
+    if (n.includes("closure") || n.includes("frontal")) return 59.99;
+    if (n.includes("bundle") || n.includes("bundles") || n.includes("weft")) return 49.99;
+    if (n.includes("clip-in") || n.includes("clip in") || n.includes("tape-in") || n.includes("tape in")) return 54.99;
+    if (n.includes("crochet") || n.includes("knotless") || n.includes("box braid")) return 12.99;
+    if (n.includes("braiding") || n.includes("jumbo braid") || n.includes("marley")) return 9.99;
+    if (n.includes("loc") || n.includes("dreadlock")) return 14.99;
+    if (n.includes("color") || n.includes("dye") || n.includes("tint") || n.includes("bleach")) return 14.99;
+    if (n.includes("highlight") || n.includes("balayage")) return 24.99;
+    return 29.99; // generic fake_hair fallback
+  }
+  // Hair care products
   if (n.includes("shampoo") || n.includes("conditioner") || n.includes("co-wash")) return 16.99;
   if (n.includes("mask") || n.includes("treatment") || n.includes("deep")) return 18.99;
   if (n.includes("oil") || n.includes("serum")) return 14.99;
