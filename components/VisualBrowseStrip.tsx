@@ -35,7 +35,10 @@ export default function VisualBrowseStrip({ gender, onSelectImage }: Props) {
       .finally(() => setLoading(false));
   }, [gender]);
 
-  // Auto-scroll: slow continuous drift, pauses on hover/touch
+  // Auto-scroll: slow continuous drift, pauses on hover/touch.
+  // Waits until the container actually has scrollable content before
+  // starting — on mobile the images may not be laid out yet when the
+  // effect first fires, so scrollWidth === clientWidth and nothing moves.
   useEffect(() => {
     if (images.length === 0) return;
     const el = scrollRef.current;
@@ -43,9 +46,21 @@ export default function VisualBrowseStrip({ gender, onSelectImage }: Props) {
 
     const SPEED = 0.6; // px per frame (~36px/s at 60fps)
     let lastTime: number | null = null;
+    let started = false;
 
     function step(ts: number) {
       if (!el) return;
+
+      // Don't start scrolling until the DOM has actual overflow to scroll
+      if (!started) {
+        if (el.scrollWidth <= el.clientWidth) {
+          rafRef.current = requestAnimationFrame(step);
+          return;
+        }
+        started = true;
+        lastTime = ts;
+      }
+
       if (!pausedRef.current) {
         const delta = lastTime == null ? 0 : ts - lastTime;
         el.scrollLeft += SPEED * (delta / 16.67);
