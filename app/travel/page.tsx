@@ -394,6 +394,8 @@ function LandingView({
   onBuildClick: () => void;
   error: string | null;
 }) {
+  const [hasLook, setHasLook] = useState<boolean | null>(null);
+
   return (
     <main className="flex min-h-[100svh] flex-col items-center justify-center px-4 py-16 font-sans sm:px-6">
       <div className="mb-6 w-full max-w-xl">
@@ -415,24 +417,81 @@ function LandingView({
         </h1>
         <p
           className="mx-auto mt-5 max-w-lg font-sans font-light text-white/80"
-          style={{ fontSize: "14px", marginBottom: "28px" }}
+          style={{ fontSize: "14px", marginBottom: "32px" }}
         >
           tell us where you&apos;re going — we&apos;ll build your travel kit.
         </p>
 
-        {error && <p className="mt-4 text-sm text-red">{error}</p>}
+        {/* Look prompt */}
+        <div className="mx-auto max-w-sm text-left">
+          <p className="mb-3 text-sm font-medium text-white/90 text-center">
+            do you have your look for the trip yet?
+          </p>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => setHasLook(true)}
+              className={`w-full rounded-xl border px-5 py-3.5 text-sm font-medium transition-colors text-left ${
+                hasLook === true
+                  ? "border-bronze bg-bronze/20 text-cream"
+                  : "border-white/20 bg-white/5 text-white/80 hover:border-white/40 hover:bg-white/10"
+              }`}
+            >
+              yes, I know what I&apos;m wearing ✓
+            </button>
+            <button
+              type="button"
+              onClick={() => setHasLook(false)}
+              className={`w-full rounded-xl border px-5 py-3.5 text-sm font-medium transition-colors text-left ${
+                hasLook === false
+                  ? "border-bronze bg-bronze/20 text-cream"
+                  : "border-white/20 bg-white/5 text-white/80 hover:border-white/40 hover:bg-white/10"
+              }`}
+            >
+              not yet — still figuring it out
+            </button>
+          </div>
 
-        <button
-          type="button"
-          onClick={onBuildClick}
-          className="mx-auto mt-2 flex h-[52px] w-full max-w-sm items-center justify-center rounded-full bg-bronze px-6 text-sm font-semibold text-cream transition-colors hover:bg-bronze2 sm:w-auto sm:px-10"
-        >
-          build my travel kit →
-        </button>
+          {/* Conditional next step */}
+          <div className="mt-5">
+            {hasLook === true && (
+              <>
+                {error && <p className="mb-3 text-sm text-red">{error}</p>}
+                <button
+                  type="button"
+                  onClick={onBuildClick}
+                  className="flex h-[52px] w-full items-center justify-center rounded-full bg-bronze px-6 text-sm font-semibold text-cream transition-colors hover:bg-bronze2"
+                >
+                  build my travel kit →
+                </button>
+                <p className="mt-3 text-center text-xs text-white/60">
+                  Free. Yours to keep and shop from before you leave.
+                </p>
+              </>
+            )}
 
-        <p className="mt-4 text-xs text-white/70">
-          Free. Yours to keep and shop from before you leave.
-        </p>
+            {hasLook === false && (
+              <div className="rounded-xl border border-white/15 bg-white/8 px-5 py-4 text-center" style={{ background: "rgba(255,255,255,0.08)" }}>
+                <p className="text-sm text-white/80 leading-relaxed">
+                  find your style first — then come back and we&apos;ll pack the right products for it.
+                </p>
+                <Link
+                  href="/style-match"
+                  className="mt-4 flex h-[48px] w-full items-center justify-center rounded-full bg-white px-6 text-sm font-semibold text-dark transition-opacity hover:opacity-90"
+                >
+                  find my travel look →
+                </Link>
+                <button
+                  type="button"
+                  onClick={onBuildClick}
+                  className="mt-3 text-xs text-white/50 underline underline-offset-2 hover:text-white/70"
+                >
+                  skip — build my kit anyway
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </main>
   );
