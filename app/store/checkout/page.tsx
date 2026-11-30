@@ -281,57 +281,61 @@ export default function StoreCheckoutPage() {
         @keyframes spin { to { transform: rotate(360deg); } }
         * { box-sizing: border-box; }
         input:focus { border-color: #C8A86A !important; box-shadow: 0 0 0 3px rgba(200,168,106,0.15); }
+        .checkout-grid {
+          display: flex;
+          flex-direction: column;
+          gap: 20px;
+        }
+        .city-state-zip {
+          display: grid;
+          grid-template-columns: 1fr 72px 96px;
+          gap: 10px;
+        }
+        @media (min-width: 720px) {
+          .checkout-grid {
+            display: grid;
+            grid-template-columns: 1fr 320px;
+            gap: 28px;
+            align-items: start;
+          }
+        }
+        @media (max-width: 400px) {
+          .city-state-zip {
+            grid-template-columns: 1fr 1fr;
+          }
+        }
       `}</style>
 
-      <div style={{ maxWidth: 820, margin: "0 auto", padding: "0 20px 80px" }}>
+      <div style={{ maxWidth: 860, margin: "0 auto", padding: "0 16px 100px" }}>
 
         {/* Header */}
-        <div style={{ padding: "28px 0 24px" }}>
+        <div style={{ padding: "24px 0 20px" }}>
           <button onClick={() => router.back()} style={{ background: "none", border: "none",
             cursor: "pointer", fontSize: 13, color: "#9A8E82", fontFamily: "inherit",
-            padding: 0, marginBottom: 16, letterSpacing: "0.04em" }}>
+            padding: 0, marginBottom: 14, letterSpacing: "0.04em" }}>
             ← Back
           </button>
-          <h1 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 32,
+          <h1 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 28,
             fontWeight: 300, color: "#1A1510", margin: 0, lineHeight: 1.1 }}>
             Your Qoyl Order
           </h1>
-          <p style={{ fontSize: 13, color: "#7A6E65", marginTop: 6, lineHeight: 1.5 }}>
+          <p style={{ fontSize: 13, color: "#7A6E65", marginTop: 5, lineHeight: 1.5 }}>
             We&apos;ll purchase every item on your behalf and ship it directly to you.
           </p>
         </div>
 
-        {/* Two-column layout */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: 32, alignItems: "start" }}>
+        <div className="checkout-grid">
 
-          {/* Left — shipping + items */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
+          {/* Left — items + shipping */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
 
-            {/* Shipping form */}
-            <section style={{ background: "#FDFBF8", border: "1px solid #EAE4DC", borderRadius: 16, padding: "24px 22px" }}>
-              <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 20,
-                fontWeight: 400, color: "#1A1510", margin: "0 0 20px" }}>
-                Ship to
-              </h2>
-              <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                {field("name",        "Full name",       "Jane Smith")}
-                {field("line1",       "Street address",  "123 Main St")}
-                {field("line2",       "Apt / Suite",     "Apt 4B", false)}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 100px 110px", gap: 12 }}>
-                  {field("city",        "City",   "New York")}
-                  {field("state",       "State",  "NY")}
-                  {field("postal_code", "ZIP",    "10001")}
-                </div>
-              </div>
-            </section>
-
-            {/* Items list */}
+            {/* Items list — shown first on mobile so user sees what they're buying */}
             <section>
-              <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 20,
-                fontWeight: 400, color: "#1A1510", margin: "0 0 16px" }}>
+              <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 18,
+                fontWeight: 400, color: "#1A1510", margin: "0 0 12px" }}>
                 {items.length} {items.length === 1 ? "item" : "items"}
               </h2>
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {items.map((item) => (
                   <ItemRow
                     key={item.product_id ?? item.product_name}
@@ -345,13 +349,31 @@ export default function StoreCheckoutPage() {
                 ))}
               </div>
             </section>
+
+            {/* Shipping form */}
+            <section style={{ background: "#FDFBF8", border: "1px solid #EAE4DC", borderRadius: 16, padding: "20px 16px" }}>
+              <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 18,
+                fontWeight: 400, color: "#1A1510", margin: "0 0 16px" }}>
+                Ship to
+              </h2>
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                {field("name",        "Full name",       "Jane Smith")}
+                {field("line1",       "Street address",  "123 Main St")}
+                {field("line2",       "Apt / Suite",     "Apt 4B", false)}
+                <div className="city-state-zip">
+                  {field("city",        "City",   "New York")}
+                  {field("state",       "State",  "NY")}
+                  {field("postal_code", "ZIP",    "10001")}
+                </div>
+              </div>
+            </section>
           </div>
 
-          {/* Right — order summary */}
-          <div style={{ position: "sticky", top: 24 }}>
-            <div style={{ background: "#FDFBF8", border: "1px solid #EAE4DC", borderRadius: 16, padding: "22px 22px 24px" }}>
-              <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 20,
-                fontWeight: 400, color: "#1A1510", margin: "0 0 18px" }}>
+          {/* Right — order summary (sticky on desktop, inline on mobile) */}
+          <div style={{ position: "sticky", top: 16 }}>
+            <div style={{ background: "#FDFBF8", border: "1px solid #EAE4DC", borderRadius: 16, padding: "20px 16px 22px" }}>
+              <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 18,
+                fontWeight: 400, color: "#1A1510", margin: "0 0 16px" }}>
                 Order summary
               </h2>
 
@@ -359,12 +381,12 @@ export default function StoreCheckoutPage() {
                 <SummaryRow label="Subtotal" value={fmtPrice(subtotal)} />
                 <SummaryRow label="Qoyl fulfillment (10%)" value={fmtPrice(serviceFee)}
                   note="We shop, pack & ship your products" />
-                <div style={{ borderTop: "1px solid #EAE4DC", margin: "6px 0" }} />
+                <div style={{ borderTop: "1px solid #EAE4DC", margin: "4px 0" }} />
                 <SummaryRow label="Total" value={fmtPrice(total)} bold />
               </div>
 
               {error && (
-                <div style={{ marginTop: 14, padding: "10px 14px", background: "#FEF2F2",
+                <div style={{ marginTop: 12, padding: "10px 14px", background: "#FEF2F2",
                   border: "1px solid #FECACA", borderRadius: 8, fontSize: 13, color: "#C0392B" }}>
                   {error}
                 </div>
@@ -374,15 +396,15 @@ export default function StoreCheckoutPage() {
                 onClick={handlePlaceOrder}
                 disabled={submitting}
                 style={{
-                  marginTop: 18,
+                  marginTop: 16,
                   width: "100%",
-                  padding: "14px 0",
+                  padding: "15px 0",
                   borderRadius: 100,
                   border: "none",
                   background: submitting ? "#D0C8BC" : "linear-gradient(135deg,#C8A86A,#A8863A)",
                   color: submitting ? "#A09888" : "#1A1510",
                   fontFamily: "'DM Sans', sans-serif",
-                  fontSize: 14,
+                  fontSize: 15,
                   fontWeight: 500,
                   letterSpacing: "0.06em",
                   cursor: submitting ? "not-allowed" : "pointer",
@@ -397,11 +419,11 @@ export default function StoreCheckoutPage() {
                   <div style={{ width: 16, height: 16, border: "2px solid #A09888",
                     borderTopColor: "#1A1510", borderRadius: "50%", animation: "spin 0.9s linear infinite" }} />
                 )}
-                {submitting ? "Redirecting to payment..." : "Continue to payment"}
+                {submitting ? "Redirecting to payment..." : "Continue to payment →"}
               </button>
 
-              <div style={{ marginTop: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <div style={{ marginTop: 12, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
                   <path d="M7 1L8.6 4.5H12L9.3 6.8L10.6 10.5L7 8.2L3.4 10.5L4.7 6.8L2 4.5H5.4L7 1Z"
                     fill="none" stroke="#C8A86A" strokeWidth="1.2" strokeLinejoin="round"/>
                 </svg>
@@ -450,7 +472,8 @@ function ItemRow({ item, onRemove, onQtyChange }: {
       )}
       <div style={{ flex: 1, minWidth: 0 }}>
         <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: "#1A1510",
-          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box",
+          WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
           {item.product_name}
         </p>
         {item.secondary_category_labels?.[0] && (
