@@ -56,6 +56,7 @@ export function tutorialSearchQuery(installType: InstallType, curlType: string |
     clip_ins: `clip-in extensions tutorial ${hairType}`,
     crochet: `crochet braid install tutorial ${hairType}`,
     no_sew: `braid down protective style tutorial ${hairType}`,
+    custom_wig: `custom wig unit install tutorial ${hairType}`,
     diy_at_home: `wash and go tutorial ${hairType}`,
   };
   return QUERIES[installType];

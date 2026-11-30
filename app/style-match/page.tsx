@@ -713,6 +713,9 @@ function StyleMatchContent() {
   // user's uploaded image preview or the browse-strip library photo
   // they tapped. Cleared on resetToLanding.
   const [referenceImageUrl, setReferenceImageUrl] = useState<string | null>(null);
+  // Optional second reference photo (another angle) the user can add on
+  // the confirm screen to verify both angles are correct before proceeding.
+  const [referenceImageUrl2, setReferenceImageUrl2] = useState<string | null>(null);
 
   // Landing input state
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -928,6 +931,7 @@ function StyleMatchContent() {
     setLocRoutingResolved(false);
     setSelectedBraidType(null);
     setReferenceImageUrl(null);
+    setReferenceImageUrl2(null);
     setDisambigPrimaryImage(null);
     setDisambigAlternativeImage(null);
   }
@@ -2264,17 +2268,69 @@ function StyleMatchContent() {
         {pageState === "confirm" && detected && (
           <div>
             {referenceImageUrl && (
-              <div className="relative mb-5 h-64 w-full overflow-hidden bg-[#f0ece8] sm:h-72">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={referenceImageUrl}
-                  alt="Your style reference"
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-                <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-dark/50 to-transparent" />
-                <p className="absolute bottom-3 left-4 font-mono lowercase text-white/80" style={{ fontSize: "10px" }}>
-                  your reference photo
-                </p>
+              <div className="mb-5">
+                {/* Two-photo confirmation: show both side by side when a second angle exists */}
+                <div className={`flex gap-2 ${referenceImageUrl2 ? "" : "flex-col"}`}>
+                  <div className={`relative overflow-hidden bg-[#f0ece8] ${referenceImageUrl2 ? "h-52 flex-1" : "h-64 w-full sm:h-72"}`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={referenceImageUrl}
+                      alt="Your style reference"
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-dark/50 to-transparent" />
+                    <p className="absolute bottom-2 left-3 font-mono lowercase text-white/80" style={{ fontSize: "9px" }}>
+                      {referenceImageUrl2 ? "angle 1" : "your reference photo"}
+                    </p>
+                  </div>
+
+                  {/* Second photo slot */}
+                  {referenceImageUrl2 ? (
+                    <div className="relative h-52 flex-1 overflow-hidden bg-[#f0ece8]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={referenceImageUrl2}
+                        alt="Second angle reference"
+                        className="absolute inset-0 h-full w-full object-cover"
+                      />
+                      <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-dark/50 to-transparent" />
+                      <p className="absolute bottom-2 left-3 font-mono lowercase text-white/80" style={{ fontSize: "9px" }}>
+                        angle 2
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setReferenceImageUrl2(null)}
+                        className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center bg-dark/60 text-white"
+                        aria-label="Remove second photo"
+                      >
+                        <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                          <path d="M1 1l8 8M9 1L1 9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                        </svg>
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="mt-2 flex cursor-pointer items-center gap-2 border border-dashed border-bronze/40 px-4 py-2.5 transition-colors hover:border-bronze/70">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="shrink-0 text-bronze/70">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                      </svg>
+                      <span className="font-mono lowercase text-dark/50" style={{ fontSize: "10px" }}>
+                        add a second angle to confirm
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/gif,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const url = URL.createObjectURL(file);
+                          setReferenceImageUrl2(url);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
               </div>
             )}
             <div className="flex items-start justify-between gap-4">
@@ -2419,6 +2475,7 @@ function StyleMatchContent() {
                 <SelectableCard
                   key={option.value}
                   label={option.label}
+                  subtext={option.subtext}
                   selected={selectedInstallType === option.value}
                   onClick={() => setSelectedInstallType(option.value)}
                 />
