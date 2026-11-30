@@ -12,6 +12,8 @@ export type TravelKitProduct = {
   categoryLabel: string;
   score: number;
   reason: string;
+  // Product photo (processed_image_url preferred, falls back to image_url).
+  image_url?: string | null;
   // Set only for a Qoyl Partner Brand pick (item 7) - lets the caller
   // (the Stripe webhook's PDF/email generation) badge it distinctly
   // from a regular catalog_products pick.
@@ -324,6 +326,7 @@ function brandItemToTravelKitProduct(
     categoryLabel: CATEGORY_LABEL_BY_SLUG[categorySlug] ?? categorySlug,
     score: item.score ?? 0,
     reason,
+    image_url: item.imageUrl ?? null,
     isBrandProduct: true,
     brandProductUrl: item.productUrl,
     brandShopperUrl: item.shopperUrl,
@@ -388,7 +391,7 @@ export async function generateTravelKitProducts(
 
     const { data: candidates } = await admin
       .from("catalog_products")
-      .select("id, name, catalog_brands(name)")
+      .select("id, name, image_url, processed_image_url, catalog_brands(name)")
       .eq("category_id", categoryId)
       .limit(30);
 
@@ -406,6 +409,7 @@ export async function generateTravelKitProducts(
     usedProductIds.add(best.product.id);
     const brandName =
       (best.product.catalog_brands as unknown as { name: string } | null)?.name ?? "Unknown brand";
+    const productRow = best.product as unknown as { image_url?: string | null; processed_image_url?: string | null };
 
     results.push({
       catalogProductId: best.product.id,
@@ -415,6 +419,7 @@ export async function generateTravelKitProducts(
       categoryLabel: CATEGORY_LABEL_BY_SLUG[slug] ?? slug,
       score: best.score,
       reason: reasonBySlug.get(slug) ?? "",
+      image_url: productRow.processed_image_url ?? productRow.image_url ?? null,
     });
   }
 

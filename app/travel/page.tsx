@@ -174,60 +174,148 @@ function ProgressBar({ step, totalSteps }: { step: number; totalSteps: number })
   );
 }
 
-function TravelKitProductCard({ item }: { item: TravelKitProduct }) {
+function SuitcaseIcon({ size = 16, className = "" }: { size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="2" y="8" width="20" height="14" rx="2" />
+      <path d="M16 8V6a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
+      <line x1="12" y1="12" x2="12" y2="16" />
+      <line x1="10" y1="14" x2="14" y2="14" />
+    </svg>
+  );
+}
+
+function TravelKitProductCard({
+  item,
+  onAddToSuitcase,
+  inSuitcase,
+}: {
+  item: TravelKitProduct;
+  onAddToSuitcase: (item: TravelKitProduct) => void;
+  inSuitcase: boolean;
+}) {
   const tier = scoreTier(item.score);
   return (
-    <li className={`rounded-lg border p-4 ${item.isBrandProduct ? "border-[#B08D57]/60 bg-cream/5" : "border-bronze/30"}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-serif text-lg text-dark">{item.name}</p>
-          <p className="text-xs text-muted">{item.brand}</p>
-        </div>
-        {item.score > 0 && (
-          <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${TIER_CLASSES[tier]}`}
-          >
-            {item.score}
-          </span>
+    <li className={`border p-4 ${item.isBrandProduct ? "border-[#B08D57]/60 bg-cream/5" : "border-bronze/30"}`}>
+      <div className="flex items-start gap-3">
+        {/* Product image */}
+        {item.image_url && (
+          <div className="shrink-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={item.image_url}
+              alt={item.name}
+              className="h-16 w-16 rounded object-contain bg-cream/60 border border-bronze/10"
+              style={{ minWidth: "64px" }}
+            />
+          </div>
         )}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="font-serif text-base text-dark leading-tight">{item.name}</p>
+              <p className="text-xs text-muted mt-0.5">{item.brand}</p>
+            </div>
+            {item.score > 0 && (
+              <span
+                className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${TIER_CLASSES[tier]}`}
+              >
+                {item.score}
+              </span>
+            )}
+          </div>
+          {item.isBrandProduct && (
+            <span className="mt-1 inline-block rounded-full border border-[#B08D57] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#B08D57]">
+              Qoyl Partner Brand
+            </span>
+          )}
+          <p className="mt-2 text-sm text-dark/70 leading-relaxed">{item.reason}</p>
+        </div>
       </div>
-      {item.isBrandProduct && (
-        <span className="mt-1 inline-block rounded-full border border-[#B08D57] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#B08D57]">
-          Qoyl Partner Brand
-        </span>
-      )}
-      <p className="mt-2 text-sm text-dark/70">{item.reason}</p>
-      <div className="mt-2 flex flex-wrap gap-3">
-        {item.isBrandProduct ? (
-          <>
-            <a
-              href={item.brandProductUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs text-bronze2 underline underline-offset-2 hover:text-dark"
-            >
-              Shop at {item.brand} →
-            </a>
-            {item.brandShopperUrl && (
+      <div className="mt-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex flex-wrap gap-3">
+          {item.isBrandProduct ? (
+            <>
               <a
-                href={item.brandShopperUrl}
+                href={item.brandProductUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-xs text-bronze2 underline underline-offset-2 hover:text-dark"
               >
-                Shop at Shopper →
+                Shop at {item.brand} →
               </a>
-            )}
-          </>
-        ) : (
-          <ShopButton
-            productName={item.name}
-            brandName={item.brand}
-            className="text-xs text-bronze2 underline underline-offset-2 hover:text-dark"
-          />
-        )}
+              {item.brandShopperUrl && (
+                <a
+                  href={item.brandShopperUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-bronze2 underline underline-offset-2 hover:text-dark"
+                >
+                  Shop at Shopper →
+                </a>
+              )}
+            </>
+          ) : (
+            <ShopButton
+              productName={item.name}
+              brandName={item.brand}
+              className="text-xs text-bronze2 underline underline-offset-2 hover:text-dark"
+            />
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => onAddToSuitcase(item)}
+          disabled={inSuitcase}
+          className={`flex shrink-0 items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold transition-colors ${
+            inSuitcase
+              ? "border-bronze/40 bg-bronze/10 text-bronze2 cursor-default"
+              : "border-dark/30 text-dark hover:border-bronze hover:text-bronze2"
+          }`}
+        >
+          <SuitcaseIcon size={13} />
+          {inSuitcase ? "in suitcase" : "add to suitcase"}
+        </button>
       </div>
     </li>
+  );
+}
+
+// Interactive map component using OpenStreetMap embed.
+// Shows a star marker on the destination city.
+function DestinationMap({ destination }: { destination: string }) {
+  const encoded = encodeURIComponent(destination);
+  const src = `https://www.openstreetmap.org/export/embed.html?query=${encoded}&layer=mapnik`;
+  return (
+    <div className="relative overflow-hidden border border-bronze/30" style={{ height: "200px" }}>
+      <iframe
+        title={`Map of ${destination}`}
+        src={src}
+        className="absolute inset-0 w-full h-full"
+        style={{ border: 0 }}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+      />
+      {/* Star overlay pin label */}
+      <div
+        className="pointer-events-none absolute top-2 left-2 flex items-center gap-1.5 bg-white/90 px-2 py-1 shadow text-xs font-semibold text-dark"
+        style={{ backdropFilter: "blur(4px)" }}
+      >
+        <span style={{ fontSize: "14px" }}>★</span>
+        {destination}
+      </div>
+    </div>
   );
 }
 
@@ -848,12 +936,46 @@ function KitView({
   const [welcomeDismissed, setWelcomeDismissed] = useState(false);
   const ready = isKitReady(kit);
 
+  // Suitcase state
+  const { user, hairProfile } = useAuth();
+  const router = useRouter();
+  const [suitcaseItems, setSuitcaseItems] = useState<Set<string>>(new Set());
+  const [suitcaseCount, setSuitcaseCount] = useState(0);
+  const [checkingOut, setCheckingOut] = useState(false);
+
+  function handleAddToSuitcase(item: TravelKitProduct) {
+    setSuitcaseItems((prev) => new Set(Array.from(prev).concat(item.catalogProductId)));
+    setSuitcaseCount((c) => c + 1);
+  }
+
+  async function handleSuitcaseCheckout() {
+    if (suitcaseItems.size === 0) return;
+    setCheckingOut(true);
+    const selectedProducts = products.filter((p) => suitcaseItems.has(p.catalogProductId));
+    try {
+      const res = await fetch("/api/travel-suitcase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: user?.id ?? null,
+          travel_kit_id: kit.id,
+          products: selectedProducts,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.id) {
+        router.push(`/cart/${data.id}`);
+      }
+    } catch {
+      setCheckingOut(false);
+    }
+  }
+
   // Pre-shampoo is excluded from every travel kit (see pickCategories in
   // lib/travelKitGenerator.ts - it's simply never one of the categories a
   // kit draws from) - not practical to pack and use on a trip. Shown only
   // as a note when the user's own /routine actually has a pre-shampoo
   // pick, via the same lightweight check /search uses.
-  const { hairProfile } = useAuth();
   const [showPreShampooExcludedNote, setShowPreShampooExcludedNote] = useState(false);
   useEffect(() => {
     if (!hairProfile) {
@@ -883,8 +1005,7 @@ function KitView({
         {welcome && ready && !welcomeDismissed && (
           <div className="mb-4 flex items-start justify-between gap-4 bg-bronze px-4 py-3">
             <p className="text-sm text-dark">
-              Your travel kit for {kit.destination} is ready. Shop each
-              product before you pack.
+              Your travel kit for {kit.destination} is ready. Add items to your suitcase, then check out.
             </p>
             <button
               type="button"
@@ -897,10 +1018,24 @@ function KitView({
           </div>
         )}
 
+        {/* Header with suitcase badge */}
         <div className="flex items-start justify-between gap-4">
-          <h1 className="font-serif text-3xl font-semibold text-dark">
-            Your travel kit
-          </h1>
+          <div className="flex items-center gap-3">
+            {/* User profile image area with suitcase icon badge */}
+            <div className="relative shrink-0">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-bronze/20 border border-bronze/40">
+                <SuitcaseIcon size={18} className="text-bronze2" />
+              </div>
+              {suitcaseCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-bronze text-[9px] font-bold text-cream">
+                  {suitcaseCount > 9 ? "9+" : suitcaseCount}
+                </span>
+              )}
+            </div>
+            <h1 className="font-serif text-2xl font-semibold text-dark leading-tight">
+              Your travel kit
+            </h1>
+          </div>
           {otherKits.length > 0 && (
             <select
               value=""
@@ -940,6 +1075,11 @@ function KitView({
           )}
         </div>
 
+        {/* Interactive destination map */}
+        <div className="mt-4">
+          <DestinationMap destination={kit.destination} />
+        </div>
+
         {!ready && (
           <div className="mt-6 flex items-center gap-3 border border-bronze/30 px-4 py-3">
             {!pollExhausted && (
@@ -964,11 +1104,37 @@ function KitView({
         )}
 
         {products.length > 0 && (
-          <ul className="mt-6 space-y-3">
-            {products.map((item) => (
-              <TravelKitProductCard key={item.catalogProductId} item={item} />
-            ))}
-          </ul>
+          <>
+            <ul className="mt-6 space-y-3">
+              {products.map((item) => (
+                <TravelKitProductCard
+                  key={item.catalogProductId}
+                  item={item}
+                  onAddToSuitcase={handleAddToSuitcase}
+                  inSuitcase={suitcaseItems.has(item.catalogProductId)}
+                />
+              ))}
+            </ul>
+            {/* Suitcase checkout CTA */}
+            {suitcaseCount > 0 && (
+              <div className="mt-5 border border-bronze/40 bg-cream/30 px-4 py-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <SuitcaseIcon size={16} className="text-bronze2" />
+                  <p className="text-sm font-semibold text-dark">
+                    {suitcaseCount} item{suitcaseCount !== 1 ? "s" : ""} in your suitcase
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSuitcaseCheckout}
+                  disabled={checkingOut}
+                  className="w-full bg-dark py-3 text-sm font-semibold text-white transition-colors hover:bg-[#333] disabled:opacity-50"
+                >
+                  {checkingOut ? "Opening checkout..." : "checkout suitcase →"}
+                </button>
+              </div>
+            )}
+          </>
         )}
 
         {products.length > 0 && showPreShampooExcludedNote && (
