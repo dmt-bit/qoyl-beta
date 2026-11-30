@@ -878,6 +878,13 @@ function StyleMatchContent() {
   // Virtual hair try-on
   const [tryOnOpen, setTryOnOpen] = useState(false);
 
+  // Disambiguation visual images — fetched from visual library when
+  // pageState enters "disambiguate" so each style option has a reference
+  // photo next to its name, matching the case study's "2-3 visual options"
+  // description. null means still loading or no image found (graceful).
+  const [disambigPrimaryImage, setDisambigPrimaryImage] = useState<string | null>(null);
+  const [disambigAlternativeImage, setDisambigAlternativeImage] = useState<string | null>(null);
+
   const completedRef = useRef(false);
   const [savingChoice, setSavingChoice] = useState<"diy" | "stylist" | null>(null);
   const [savedChoice, setSavedChoice] = useState<"diy" | "stylist" | null>(null);
@@ -922,6 +929,8 @@ function StyleMatchContent() {
     setLocRoutingResolved(false);
     setSelectedBraidType(null);
     setReferenceImageUrl(null);
+    setDisambigPrimaryImage(null);
+    setDisambigAlternativeImage(null);
   }
 
   function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -1414,6 +1423,35 @@ function StyleMatchContent() {
   // youtubeVideos rather than having the API route re-read
   // style_matches.shopping_list, which isn't saved until handleComplete
   // runs (sign-in required, a separate, later step).
+  // Fetch visual library reference images for both options when the
+  // disambiguation screen opens. Each style name is slugified and passed
+  // to the fallback endpoint's slug param, which keyword-searches alt_text.
+  // State is reset each time so a new disambiguate entry starts clean.
+  useEffect(() => {
+    if (pageState !== "disambiguate" || !detected) return;
+
+    setDisambigPrimaryImage(null);
+    setDisambigAlternativeImage(null);
+
+    function toSlug(styleName: string) {
+      return styleName.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
+    }
+
+    const primarySlug = toSlug(detected.style_name);
+    fetch(`/api/visual-library/fallback?slug=${encodeURIComponent(primarySlug)}`)
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => { if (data?.url) setDisambigPrimaryImage(data.url); })
+      .catch(() => {});
+
+    if (detected.alternative_style) {
+      const altSlug = toSlug(detected.alternative_style);
+      fetch(`/api/visual-library/fallback?slug=${encodeURIComponent(altSlug)}`)
+        .then((r) => r.ok ? r.json() : null)
+        .then((data) => { if (data?.url) setDisambigAlternativeImage(data.url); })
+        .catch(() => {});
+    }
+  }, [pageState, detected]);
+
   useEffect(() => {
     if (cartBuiltRef.current || !shoppingList || !matchId) return;
     if (detected?.requires_fake_hair && !selectedInstallType) return;
@@ -2034,27 +2072,47 @@ function StyleMatchContent() {
               <button
                 type="button"
                 onClick={confirmDetectedStyle}
-                className="w-full border border-bronze/40 p-4 text-left transition-colors hover:border-bronze"
+                className="w-full border border-bronze/40 text-left transition-colors hover:border-bronze overflow-hidden"
               >
-                <p className="font-serif text-lg text-dark">{detected.style_name}</p>
-                <p className="mt-1 text-sm text-dark/70">{detected.style_description}</p>
-                {detected.confidence_reason && (
-                  <p className="mt-2 font-mono text-[9px] uppercase tracking-wide text-bronze2">
-                    {detected.confidence_reason}
-                  </p>
+                {disambigPrimaryImage && (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={disambigPrimaryImage}
+                    alt={detected.style_name}
+                    className="w-full h-40 object-cover"
+                  />
                 )}
+                <div className="p-4">
+                  <p className="font-serif text-lg text-dark">{detected.style_name}</p>
+                  <p className="mt-1 text-sm text-dark/70">{detected.style_description}</p>
+                  {detected.confidence_reason && (
+                    <p className="mt-2 font-mono text-[9px] uppercase tracking-wide text-bronze2">
+                      {detected.confidence_reason}
+                    </p>
+                  )}
+                </div>
               </button>
 
               {detected.alternative_style && (
                 <button
                   type="button"
                   onClick={chooseAlternativeStyle}
-                  className="w-full border border-bronze/40 p-4 text-left transition-colors hover:border-bronze"
+                  className="w-full border border-bronze/40 text-left transition-colors hover:border-bronze overflow-hidden"
                 >
-                  <p className="font-serif text-lg text-dark">{detected.alternative_style}</p>
-                  <p className="mt-2 font-mono text-[9px] uppercase tracking-wide text-bronze2">
-                    tap if this looks more accurate →
-                  </p>
+                  {disambigAlternativeImage && (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={disambigAlternativeImage}
+                      alt={detected.alternative_style}
+                      className="w-full h-40 object-cover"
+                    />
+                  )}
+                  <div className="p-4">
+                    <p className="font-serif text-lg text-dark">{detected.alternative_style}</p>
+                    <p className="mt-2 font-mono text-[9px] uppercase tracking-wide text-bronze2">
+                      tap if this looks more accurate →
+                    </p>
+                  </div>
                 </button>
               )}
             </div>
