@@ -956,7 +956,7 @@ function KitView({
             <p className="text-sm text-dark/70">
               {pollExhausted
                 ? "Your kit is being prepared - check back in a moment or refresh this page. We have also sent your kit to your email."
-                : kit.status === "pending_payment"
+                : kit.status === "generating"
                 ? "Building your kit..."
                 : "Finalizing your kit..."}
             </p>

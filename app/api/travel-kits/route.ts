@@ -80,7 +80,7 @@ export async function POST(request: Request) {
       wash_access,
       wash_frequency,
       concerns: concernList,
-      status: "pending_payment",
+      status: "generating",
     })
     .select("id")
     .single();
@@ -155,11 +155,11 @@ Hair priority: ${hair_priority ?? "Not set"}
 
 Submitted at: ${new Date().toISOString()}
 
-=== Payment status ===
-Pending - payment not yet completed. User is being directed to Stripe
-now. If this notification arrives without a follow-up "Travel kit
-purchased and generated" email, look up travel_kits.id ${travelKitId}
-in Supabase and use the details above to build their kit manually.`
+=== Status ===
+Kit generation started automatically (no payment required). If the kit
+does not appear for the user within a few minutes, look up
+travel_kits.id ${travelKitId} in Supabase and check for a "failed"
+status, then re-trigger generation manually.`
   );
 
   console.log("[travel-kits] sendNotificationEmail result:", notifyResult);
