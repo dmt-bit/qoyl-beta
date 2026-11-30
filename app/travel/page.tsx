@@ -210,17 +210,29 @@ function TravelKitProductCard({
     <li className={`border p-4 ${item.isBrandProduct ? "border-[#B08D57]/60 bg-cream/5" : "border-bronze/30"}`}>
       <div className="flex items-start gap-3">
         {/* Product image */}
-        {item.image_url && (
-          <div className="shrink-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
+        <div className="shrink-0">
+          {item.image_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={item.image_url}
               alt={item.name}
               className="h-16 w-16 rounded object-contain bg-cream/60 border border-bronze/10"
               style={{ minWidth: "64px" }}
             />
-          </div>
-        )}
+          ) : (
+            <div
+              className="h-16 w-16 rounded border border-bronze/10 bg-cream/30 flex items-center justify-center text-bronze/40"
+              style={{ minWidth: "64px" }}
+              aria-hidden="true"
+            >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <polyline points="21 15 16 10 5 21" />
+              </svg>
+            </div>
+          )}
+        </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
@@ -293,10 +305,40 @@ function TravelKitProductCard({
 }
 
 // Interactive map component using OpenStreetMap embed.
-// Shows a star marker on the destination city.
+// Geocodes the destination with Nominatim, then uses OSM's mlat/mlon params
+// which render a red marker pin on the map.
 function DestinationMap({ destination }: { destination: string }) {
-  const encoded = encodeURIComponent(destination);
-  const src = `https://www.openstreetmap.org/export/embed.html?query=${encoded}&layer=mapnik`;
+  const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setCoords(null);
+    setFailed(false);
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(destination)}&format=json&limit=1`;
+    fetch(url, { headers: { "Accept-Language": "en" } })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data && data[0]) {
+          setCoords({ lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) });
+        } else {
+          setFailed(true);
+        }
+      })
+      .catch(() => setFailed(true));
+  }, [destination]);
+
+  if (failed) return null;
+  if (!coords) {
+    return (
+      <div className="border border-bronze/30 flex items-center justify-center text-xs text-muted" style={{ height: "200px" }}>
+        <span className="animate-pulse">loading map…</span>
+      </div>
+    );
+  }
+
+  const { lat, lon } = coords;
+  const src = `https://www.openstreetmap.org/export/embed.html?bbox=${lon - 0.3},${lat - 0.2},${lon + 0.3},${lat + 0.2}&layer=mapnik&marker=${lat},${lon}`;
+
   return (
     <div className="relative overflow-hidden border border-bronze/30" style={{ height: "200px" }}>
       <iframe
@@ -307,12 +349,12 @@ function DestinationMap({ destination }: { destination: string }) {
         loading="lazy"
         referrerPolicy="no-referrer"
       />
-      {/* Star overlay pin label */}
+      {/* Destination label overlay */}
       <div
         className="pointer-events-none absolute top-2 left-2 flex items-center gap-1.5 bg-white/90 px-2 py-1 shadow text-xs font-semibold text-dark"
         style={{ backdropFilter: "blur(4px)" }}
       >
-        <span style={{ fontSize: "14px" }}>★</span>
+        <span style={{ fontSize: "14px" }}>📍</span>
         {destination}
       </div>
     </div>
