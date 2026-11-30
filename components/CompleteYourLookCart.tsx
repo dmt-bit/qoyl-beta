@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { scoreTier, TIER_CLASSES } from "@/lib/compatibility";
 import type { CartItem } from "@/lib/styleCart";
+import { storeCart } from "@/lib/storeCart";
 
 const BADGE_CLASS = "font-mono text-[7px] border border-[#d0d0d0] px-1 text-dark/60";
 const SELLER_LABEL: Record<CartItem["seller_type"], string> = {
@@ -93,6 +95,7 @@ const GROUP_ORDER: { type: CartItem["product_type"]; label: string }[] = [
 ];
 
 export default function CompleteYourLookCart({ cartId, items }: { cartId: string; items: CartItem[] }) {
+  const router = useRouter();
   const [shareState, setShareState] = useState<"idle" | "copied">("idle");
 
   const purchasable = items.filter((i) => i.product_type !== "tutorial");
@@ -101,13 +104,12 @@ export default function CompleteYourLookCart({ cartId, items }: { cartId: string
 
   function getEverything() {
     if (purchasable.length === 0) return;
-    const confirmed = window.confirm(
-      `this will open ${purchasable.length} tab${purchasable.length > 1 ? "s" : ""} - one for each item in your look. continue?`
-    );
-    if (!confirmed) return;
+    // Add all purchasable items to the Qoyl store cart and route to checkout.
+    // Qoyl fulfills the order — the customer never sees an external retailer.
     for (const item of purchasable) {
-      window.open(item.affiliate_url ?? item.seller_url, "_blank", "noopener,noreferrer");
+      storeCart.add(item);
     }
+    router.push("/store/checkout");
   }
 
   async function shareThisLook() {

@@ -206,7 +206,7 @@ export default function StoreCheckoutPage() {
         <EmptyState
           title="Sign in to shop"
           body="Create a free account to build your shelf and check out through Qoyl."
-          action={{ label: "Sign in", href: "/sign-in" }}
+          action={{ label: "Sign in", href: "/auth" }}
         />
       </PageShell>
     );

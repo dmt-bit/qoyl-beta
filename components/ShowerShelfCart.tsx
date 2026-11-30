@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import type { CartItem } from "@/lib/styleCart";
+import { storeCart } from "@/lib/storeCart";
 
 // Shelf zone classification
 function getShelfZone(item: CartItem): "in" | "out" | "other" {
@@ -225,6 +227,7 @@ export default function ShowerShelfCart({
   cartId: string;
   items: CartItem[];
 }) {
+  const router = useRouter();
   const [items, setItems] = useState(initialItems);
   const [shareState, setShareState] = useState<"idle" | "copied">("idle");
 
@@ -248,9 +251,13 @@ export default function ShowerShelfCart({
 
   function handleGetEverything() {
     const remaining = purchasable.filter((i) => i.status !== "purchased");
+    if (remaining.length === 0) return;
+    // Add all remaining items to the Qoyl store cart and route to checkout.
+    // Qoyl fulfills the order — the customer never sees an external retailer.
     for (const item of remaining) {
-      window.open(item.affiliate_url ?? item.seller_url, "_blank", "noopener,noreferrer");
+      storeCart.add(item);
     }
+    router.push("/store/checkout");
   }
 
   async function handleShare() {
