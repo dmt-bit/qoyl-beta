@@ -304,12 +304,13 @@ function TravelKitProductCard({
   );
 }
 
-// Interactive map component using OpenStreetMap embed.
-// Geocodes the destination with Nominatim, then uses OSM's mlat/mlon params
-// which render a red marker pin on the map.
+// Static map using the canvas ref to stitch OSM tiles at zoom 10,
+// then overlays an SVG star pin at the geocoded coordinate.
+// Falls back to null silently if geocode fails or canvas is unavailable.
 function DestinationMap({ destination }: { destination: string }) {
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [failed, setFailed] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     setCoords(null);
@@ -318,7 +319,7 @@ function DestinationMap({ destination }: { destination: string }) {
     fetch(url, { headers: { "Accept-Language": "en" } })
       .then((r) => r.json())
       .then((data) => {
-        if (data && data[0]) {
+        if (data?.[0]) {
           setCoords({ lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) });
         } else {
           setFailed(true);
@@ -327,34 +328,119 @@ function DestinationMap({ destination }: { destination: string }) {
       .catch(() => setFailed(true));
   }, [destination]);
 
+  useEffect(() => {
+    if (!coords || !canvasRef.current) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const { lat, lon } = coords;
+    const zoom = 10;
+    const W = canvas.width;
+    const H = canvas.height;
+
+    // Convert lat/lon to tile x/y at given zoom
+    function latLonToTile(la: number, lo: number, z: number) {
+      const n = Math.pow(2, z);
+      const xt = ((lo + 180) / 360) * n;
+      const latRad = (la * Math.PI) / 180;
+      const yt = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+      return { xt, yt };
+    }
+
+    const { xt: centerXt, yt: centerYt } = latLonToTile(lat, lon, zoom);
+    const tileSize = 256;
+    const tilesX = Math.ceil(W / tileSize) + 2;
+    const tilesY = Math.ceil(H / tileSize) + 2;
+
+    const startTileX = Math.floor(centerXt) - Math.floor(tilesX / 2);
+    const startTileY = Math.floor(centerYt) - Math.floor(tilesY / 2);
+
+    // Pixel offset so the center coord lands in the middle of the canvas
+    const offsetX = W / 2 - (centerXt - startTileX) * tileSize;
+    const offsetY = H / 2 - (centerYt - startTileY) * tileSize;
+
+    let loaded = 0;
+    const total = tilesX * tilesY;
+
+    function drawStar() {
+      if (!ctx) return;
+      // Star position = center of canvas
+      const sx = W / 2;
+      const sy = H / 2;
+      const r = 14;
+      const innerR = 6;
+      const points = 5;
+      ctx.save();
+      ctx.beginPath();
+      for (let i = 0; i < points * 2; i++) {
+        const angle = (i * Math.PI) / points - Math.PI / 2;
+        const radius = i % 2 === 0 ? r : innerR;
+        const px = sx + Math.cos(angle) * radius;
+        const py = sy + Math.sin(angle) * radius;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = "#B08D57";
+      ctx.fill();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (let tx = 0; tx < tilesX; tx++) {
+      for (let ty = 0; ty < tilesY; ty++) {
+        const tileX = startTileX + tx;
+        const tileY = startTileY + ty;
+        const drawX = Math.round(offsetX + tx * tileSize);
+        const drawY = Math.round(offsetY + ty * tileSize);
+
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        // Use tile.openstreetmap.org — standard OSM CDN
+        img.src = `https://tile.openstreetmap.org/${zoom}/${tileX}/${tileY}.png`;
+        img.onload = () => {
+          ctx.drawImage(img, drawX, drawY, tileSize, tileSize);
+          loaded++;
+          if (loaded === total) drawStar();
+        };
+        img.onerror = () => {
+          loaded++;
+          if (loaded === total) drawStar();
+        };
+      }
+    }
+  }, [coords]);
+
   if (failed) return null;
   if (!coords) {
     return (
-      <div className="border border-bronze/30 flex items-center justify-center text-xs text-muted" style={{ height: "200px" }}>
-        <span className="animate-pulse">loading map…</span>
+      <div className="border border-bronze/30 flex items-center justify-center text-xs text-muted" style={{ height: "180px" }}>
+        <span className="animate-pulse">locating {destination}…</span>
       </div>
     );
   }
 
-  const { lat, lon } = coords;
-  const src = `https://www.openstreetmap.org/export/embed.html?bbox=${lon - 0.3},${lat - 0.2},${lon + 0.3},${lat + 0.2}&layer=mapnik&marker=${lat},${lon}`;
-
   return (
-    <div className="relative overflow-hidden border border-bronze/30" style={{ height: "200px" }}>
-      <iframe
-        title={`Map of ${destination}`}
-        src={src}
-        className="absolute inset-0 w-full h-full"
-        style={{ border: 0 }}
-        loading="lazy"
-        referrerPolicy="no-referrer"
+    <div className="relative overflow-hidden border border-bronze/30" style={{ height: "180px" }}>
+      <canvas
+        ref={canvasRef}
+        width={600}
+        height={180}
+        className="h-full w-full object-cover"
+        style={{ display: "block" }}
+        aria-label={`Map of ${destination}`}
       />
-      {/* Destination label overlay */}
+      {/* Destination label */}
       <div
-        className="pointer-events-none absolute top-2 left-2 flex items-center gap-1.5 bg-white/90 px-2 py-1 shadow text-xs font-semibold text-dark"
-        style={{ backdropFilter: "blur(4px)" }}
+        className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-1.5 px-2 py-1 text-xs font-semibold text-white"
+        style={{
+          background: "rgba(10,10,10,0.55)",
+          backdropFilter: "blur(6px)",
+          borderRadius: "4px",
+        }}
       >
-        <span style={{ fontSize: "14px" }}>📍</span>
         {destination}
       </div>
     </div>
