@@ -301,6 +301,8 @@ export type RoutineProductCandidate = {
   // productName brandName /> directly, which resolves the same link.
   affiliateLink: string | null;
   priceUsd: number | null;
+  // Product image from catalog_products.image_url - shown on routine cards.
+  imageUrl: string | null;
   // True if any of the product's scored ingredients matched
   // lib/compatibility.ts's isSulfate() - drives the color-treated
   // sulfate warning on the product card, independent of the score
@@ -556,6 +558,7 @@ type CandidateRow = {
   name: string;
   catalog_brands: { name: string } | { name: string }[] | null;
   price_usd: number | null;
+  image_url: string | null;
 };
 
 function brandNameOf(row: CandidateRow): string {
@@ -591,7 +594,7 @@ async function rankCategoryProducts(
 
   const { data: rawCandidates, error: candidatesError } = await admin
     .from("catalog_products")
-    .select("id, name, catalog_brands(name), price_usd")
+    .select("id, name, catalog_brands(name), price_usd, image_url")
     .eq("category_id", categoryId)
     .order("created_at", { ascending: false })
     .limit(CANDIDATE_POOL_SIZE);
@@ -675,6 +678,7 @@ async function rankCategoryProducts(
         why: nameKeywordAddendum ? `${baseWhy} ${nameKeywordAddendum}` : baseWhy,
         affiliateLink: getAffiliateLink(row.name, brandName),
         priceUsd: row.price_usd ?? null,
+        imageUrl: row.image_url ?? null,
         containsSulfates: result.matches.some((m) => isSulfate(m.ingredient_name)),
         nameKeywordBadge: nameKeywordBadgeLabel(result),
         ingredients: result.matches.map((m) => ({

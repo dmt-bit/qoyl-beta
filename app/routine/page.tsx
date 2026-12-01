@@ -54,6 +54,7 @@ type ProductCandidate = {
   why: string;
   affiliateLink: string | null;
   priceUsd: number | null;
+  imageUrl: string | null;
   containsSulfates: boolean;
   nameKeywordBadge: string | null;
 };
@@ -1988,29 +1989,58 @@ function CompactProductCard({
       <div className={`h-[3px] w-full ${productTopBarClass(pick.section)}`} />
       <div className="p-4">
         <span className="font-mono text-[8px] lowercase tracking-[0.1em] text-muted">{headerLabel}</span>
-        <p
-          className="mt-2 font-sans text-[15px] font-semibold lowercase text-dark"
-          style={{ letterSpacing: "-0.4px", marginBottom: "2px" }}
-        >
-          {primary.productName}
-        </p>
-        <p className="font-mono text-[9px] text-muted" style={{ marginBottom: "12px" }}>
-          {primary.brandName}
-        </p>
 
-        <div className="flex items-baseline gap-1">
-          <span className={`text-[36px] leading-none ${TIER_CLASSES[tier]}`}>{primary.score}</span>
-          <span className="font-mono text-xs text-[#bbb]">/ 100</span>
+        <div className="mt-2 flex items-start gap-3">
+          {/* Product image */}
+          <div className="shrink-0">
+            {primary.imageUrl ? (
+              <img
+                src={primary.imageUrl}
+                alt={primary.productName}
+                className="h-14 w-14 rounded object-contain bg-cream/60 border border-bronze/10"
+                style={{ minWidth: "56px" }}
+              />
+            ) : (
+              <div
+                className="h-14 w-14 rounded border border-bronze/10 bg-cream/30 flex items-center justify-center text-bronze/40"
+                style={{ minWidth: "56px" }}
+                aria-hidden="true"
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <path d="M21 15l-5-5L5 21" />
+                </svg>
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <p
+              className="font-sans text-[15px] font-semibold lowercase text-dark"
+              style={{ letterSpacing: "-0.4px", marginBottom: "2px" }}
+            >
+              {primary.productName}
+            </p>
+            <p className="font-mono text-[9px] text-muted" style={{ marginBottom: "10px" }}>
+              {primary.brandName}
+            </p>
+
+            <div className="flex items-baseline gap-1">
+              <span className={`text-[32px] leading-none ${TIER_CLASSES[tier]}`}>{primary.score}</span>
+              <span className="font-mono text-xs text-[#bbb]">/ 100</span>
+            </div>
+            <p className="font-mono text-[8px] tracking-wide text-muted">your match</p>
+            <span
+              className={`mt-1.5 inline-block px-1.5 py-0.5 font-mono text-[8px] ${weightTagClass(
+                primary.weight,
+                pick.category
+              )}`}
+            >
+              {weightPillLabel(primary.weight, pick.category)}
+            </span>
+          </div>
         </div>
-        <p className="font-mono text-[8px] tracking-wide text-muted">your match</p>
-        <span
-          className={`mt-1.5 inline-block px-1.5 py-0.5 font-mono text-[8px] ${weightTagClass(
-            primary.weight,
-            pick.category
-          )}`}
-        >
-          {weightPillLabel(primary.weight, pick.category)}
-        </span>
 
         {/* Daily refresh picks always show their rationale inline (see
             the request's "always have something to show" for these 5
@@ -2035,13 +2065,14 @@ function CompactProductCard({
               why picked →
             </button>
           )}
-          <ShopButton
-            productName={primary.productName}
-            brandName={primary.brandName}
+          <Link
+            href="/dashboard"
             className={`flex items-center justify-center bg-dark px-1 py-[7px] font-mono text-[8px] lowercase tracking-wide text-white ${
               daily ? "w-full" : "flex-1"
             }`}
-          />
+          >
+            view in my bathroom →
+          </Link>
         </div>
       </div>
     </div>
