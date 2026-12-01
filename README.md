@@ -1,3 +1,5 @@
+#Qoyl
+
 Consumer web app for Qoyl, a beauty intelligence platform for indie hair care.
 
 Qoyl helps shoppers find products that match their hair, and helps brands see what people in specific cities are actually looking for. Style Match is the AI feature at the center of the product. Style Match, score reports, and checkout are live.
