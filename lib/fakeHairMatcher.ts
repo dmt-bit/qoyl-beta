@@ -2,7 +2,7 @@ import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { slugifyStyleName } from "@/lib/brandCatalogProducts";
 import type { HairAdditionPreference } from "@/lib/hairAdditionPreference";
 
-// Server-only (service-role reads of fake_hair_products/color_compatibility,
+// Server-only (service-role reads of fake_hair_products_live/color_compatibility,
 // which are shared with qoyl-business). Reached from the client shopping
 // list through app/api/style-match/fake-hair-products, never imported into
 // a "use client" file except as a type.
@@ -104,7 +104,7 @@ export async function matchFakeHairProducts(input: FakeHairMatchInput): Promise<
   const candidates = Array.from(new Set([slug, norm(slug), norm(input.styleName), "all-styles", "all_styles"]));
 
   const { data, error } = await admin
-    .from("fake_hair_products")
+    .from("fake_hair_products_live")
     .select(
       "id, brand_id, product_name, hair_type, compatible_styles, blends_with_curl_types, available_colors, price_per_pack_usd, packs_needed_by_length, can_be_heat_styled, hair_preference, product_url, amazon_asin, shed_rating, fake_hair_brand_accounts(company_name, tier, status)"
     )
