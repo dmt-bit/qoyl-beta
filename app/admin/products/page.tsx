@@ -320,6 +320,12 @@ function ImagePanel({
     setState({ status: "idle" });
   }
 
+  function handleClearUrl() {
+    setManualUrl("");
+    setPreviewError(false);
+    if (imageUrl) onImageUrlChange("");
+  }
+
   function handleManualSave() {
     const trimmed = manualUrl.trim();
     if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
@@ -384,14 +390,27 @@ function ImagePanel({
         <div className="min-w-0 flex-1 space-y-2">
           {/* Manual URL input */}
           <div className="flex gap-1.5">
-            <input
-              type="url"
-              value={manualUrl}
-              onChange={(e) => { setManualUrl(e.target.value); setPreviewError(false); }}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleManualSave(); } }}
-              placeholder="Paste image URL…"
-              className="min-w-0 flex-1 rounded border border-bronze/30 bg-white px-2.5 py-1.5 font-mono text-[11px] text-dark placeholder:text-dark/30 focus:border-bronze focus:outline-none"
-            />
+            <div className="relative min-w-0 flex-1">
+              <input
+                type="url"
+                value={manualUrl}
+                onChange={(e) => { setManualUrl(e.target.value); setPreviewError(false); }}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleManualSave(); } }}
+                placeholder="Paste image URL…"
+                className="w-full rounded border border-bronze/30 bg-white py-1.5 pl-2.5 pr-7 font-mono text-[11px] text-dark placeholder:text-dark/30 focus:border-bronze focus:outline-none"
+              />
+              {manualUrl && (
+                <button
+                  type="button"
+                  onClick={handleClearUrl}
+                  aria-label="Clear image URL"
+                  title="Clear image URL"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 rounded px-1.5 font-sans text-[14px] leading-none text-dark/40 hover:text-dark"
+                >
+                  ×
+                </button>
+              )}
+            </div>
             {manualUrl.trim() !== imageUrl && manualUrl.trim().startsWith("http") && (
               <button
                 type="button"
@@ -2165,15 +2184,28 @@ function ImagesBulkCard({
 
           {editing ? (
             <div className="flex gap-2">
-              <input
-                type="url"
-                placeholder="Paste image URL…"
-                value={url}
-                autoFocus
-                onChange={(e) => { setUrl(e.target.value); setPreviewError(false); }}
-                onKeyDown={(e) => { if (e.key === "Enter") save(url.trim()); if (e.key === "Escape" && hasImage) setEditing(false); }}
-                className="min-w-0 flex-1 rounded-none border border-dark/20 bg-transparent px-2.5 py-1.5 font-mono text-[11px] text-dark placeholder:text-dark/30 focus:border-dark focus:outline-none"
-              />
+              <div className="relative min-w-0 flex-1">
+                <input
+                  type="url"
+                  placeholder="Paste image URL…"
+                  value={url}
+                  autoFocus
+                  onChange={(e) => { setUrl(e.target.value); setPreviewError(false); }}
+                  onKeyDown={(e) => { if (e.key === "Enter") save(url.trim()); if (e.key === "Escape" && hasImage) setEditing(false); }}
+                  className="w-full rounded-none border border-dark/20 bg-transparent py-1.5 pl-2.5 pr-7 font-mono text-[11px] text-dark placeholder:text-dark/30 focus:border-dark focus:outline-none"
+                />
+                {url && (
+                  <button
+                    type="button"
+                    onClick={() => { setUrl(""); setPreviewError(false); }}
+                    aria-label="Clear image URL"
+                    title="Clear image URL"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 px-1.5 font-sans text-[14px] leading-none text-dark/40 hover:text-dark"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => save(url.trim())}
