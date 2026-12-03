@@ -142,21 +142,23 @@ export async function PUT(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const { product_id, image_url } = body as { product_id?: string; image_url?: string };
+  const { product_id, image_url } = body as { product_id?: string; image_url?: string | null };
 
-  if (!product_id || !image_url) {
-    return NextResponse.json({ error: "product_id and image_url are required." }, { status: 400 });
+  if (!product_id) {
+    return NextResponse.json({ error: "product_id is required." }, { status: 400 });
   }
 
-  // Validate it looks like an https URL before writing.
-  if (!image_url.startsWith("https://")) {
-    return NextResponse.json({ error: "image_url must be an https:// URL." }, { status: 400 });
+  // null clears the image; a string must be a valid https URL.
+  if (image_url !== null && image_url !== undefined) {
+    if (!image_url.startsWith("https://")) {
+      return NextResponse.json({ error: "image_url must be an https:// URL." }, { status: 400 });
+    }
   }
 
   const admin = getSupabaseAdmin();
   const { error } = await admin
     .from("catalog_products")
-    .update({ image_url, updated_at: new Date().toISOString() })
+    .update({ image_url: image_url ?? null, processed_image_url: image_url ? undefined : null, updated_at: new Date().toISOString() })
     .eq("id", product_id);
 
   if (error) {

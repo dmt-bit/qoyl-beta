@@ -1962,9 +1962,21 @@ function ImagesTab({ password }: { password: string }) {
   useEffect(() => { loadData(tab); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function handleSaved(id: string, newUrl: string) {
-    setSavedCount((n) => n + 1);
-    setStats((s) => s ? { ...s, missingImages: Math.max(0, s.missingImages - 1), hasImages: s.hasImages + 1 } : s);
-    setProducts((ps) => ps.map((p) => p.id === id ? { ...p, image_url: newUrl } : p));
+    setProducts((ps) => {
+      const prev = ps.find((p) => p.id === id);
+      const hadImage = !!prev?.image_url;
+      const hasImageNow = !!newUrl;
+      if (!hadImage && hasImageNow) {
+        // Added an image: increment saved count
+        setSavedCount((n) => n + 1);
+        setStats((s) => s ? { ...s, missingImages: Math.max(0, s.missingImages - 1), hasImages: s.hasImages + 1 } : s);
+      } else if (hadImage && !hasImageNow) {
+        // Cleared an image: decrement saved count
+        setSavedCount((n) => n - 1);
+        setStats((s) => s ? { ...s, missingImages: s.missingImages + 1, hasImages: Math.max(0, s.hasImages - 1) } : s);
+      }
+      return ps.map((p) => p.id === id ? { ...p, image_url: newUrl || null } : p);
+    });
   }
 
   async function handleBatchBgRemove() {
@@ -2120,6 +2132,8 @@ function ImagesBulkCard({
   const [editing, setEditing] = useState(!product.image_url);
   const [url, setUrl] = useState(product.image_url ?? "");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [clearStatus, setClearStatus] = useState<"idle" | "clearing" | "cleared" | "error">("idle");
+  const [confirmClear, setConfirmClear] = useState(false);
   const [previewError, setPreviewError] = useState(false);
   const [searching, setSearching] = useState(false);
   const [candidates, setCandidates] = useState<{ image_url: string; source: string }[]>([]);
@@ -2143,6 +2157,27 @@ function ImagesBulkCard({
     } else {
       setSaveStatus("error");
       setTimeout(() => setSaveStatus("idle"), 2000);
+    }
+  }
+
+  async function clearImage() {
+    setClearStatus("clearing");
+    setConfirmClear(false);
+    const res = await fetch("/api/admin/images", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "x-admin-password": password },
+      body: JSON.stringify({ product_id: product.id, image_url: null }),
+    });
+    if (res.ok) {
+      setClearStatus("cleared");
+      setUrl("");
+      setPreviewError(false);
+      setEditing(true);
+      onSaved(product.id, "");
+      setTimeout(() => setClearStatus("idle"), 2000);
+    } else {
+      setClearStatus("error");
+      setTimeout(() => setClearStatus("idle"), 2000);
     }
   }
 
@@ -2226,6 +2261,38 @@ function ImagesBulkCard({
               <button type="button" onClick={() => setEditing(true)} className="flex-shrink-0 border border-dark/20 px-2.5 py-1 font-sans text-[11px] text-dark/60 hover:text-dark">
                 Edit
               </button>
+              {hasImage && !confirmClear && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(true)}
+                  className="flex-shrink-0 border border-red-200 px-2.5 py-1 font-sans text-[11px] text-red-400 hover:border-red-400 hover:text-red-600"
+                >
+                  Clear
+                </button>
+              )}
+              {confirmClear && (
+                <div className="flex items-center gap-1.5">
+                  <span className="font-sans text-[10px] text-dark/50">Remove image?</span>
+                  <button
+                    type="button"
+                    onClick={clearImage}
+                    disabled={clearStatus === "clearing"}
+                    className="flex-shrink-0 border border-red-400 bg-red-50 px-2.5 py-1 font-sans text-[11px] text-red-600 hover:bg-red-100 disabled:opacity-50"
+                  >
+                    {clearStatus === "clearing" ? "Clearing…" : "Yes, clear"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(false)}
+                    className="flex-shrink-0 border border-dark/20 px-2.5 py-1 font-sans text-[11px] text-dark/60 hover:text-dark"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+              {clearStatus === "error" && !confirmClear && (
+                <span className="font-sans text-[10px] text-red-500">Failed</span>
+              )}
             </div>
           )}
 
