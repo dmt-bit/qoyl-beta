@@ -40,6 +40,11 @@ const VERY_HEAVY_NAME_KEYWORDS = [
   "yogurt",
   "yoghurt",
   "groyogurt",
+  // Curl custards (e.g. Bee Curl Honey Curl Custard, Kinky-Curly Knot Today)
+  // are coily-focused gel-cream hybrids built around heavy humectants and
+  // butters - they behave like puddings regardless of name. The bare word
+  // "custard" won't appear in a heat-protectant or shampoo context.
+  "custard",
 ];
 const HEAVY_NAME_KEYWORDS = [
   "masque",

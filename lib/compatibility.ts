@@ -1271,6 +1271,26 @@ const NAME_KEYWORD_CATEGORIES: {
     },
   },
   {
+    // Curl custards, curl puddings, and "setting cream" products are
+    // coily-hair curl-definers - thick, humectant-heavy formulas designed
+    // to clump and define type 3-4 curls. They're distinct from the
+    // curl_definition category (which catches "curl defining", "coil
+    // enhancing") in that the product TYPE name ("custard", "pudding")
+    // signals coily intent even without those words. The weight modifier
+    // handles custards once "custard" is in VERY_HEAVY_NAME_KEYWORDS
+    // (productWeight.ts), but this name-keyword layer adds a straight-
+    // specific signal on top.
+    category: "curl_custard",
+    label: "curl custard / pudding",
+    keywords: ["custard", "curl pudding", "curl custard", "setting cream", "honey curl", "curl honey", "setting foam", "curl foam"],
+    score: ({ family }) => {
+      if (family === "straight") return -10;
+      if (family === "wavy") return -5;
+      if (family === "coily") return 5;
+      return 2; // curly - these work well
+    },
+  },
+  {
     // Edge-control products, pomades, and "gel lock" / "hair grease"
     // styling products are formulated for coily/4x hair - they're built
     // around heavy occlusives (petrolatum, beeswax, castor oil) to lay
@@ -1334,12 +1354,13 @@ const NAME_KEYWORD_EVIDENCE_FUNCTIONS: Partial<Record<string, string[]>> = {
   // instead - the name alone ("pomade", "edge control", "gel lock") is
   // sufficient classification without needing ingredient function backing.
 };
-// "natural" has no function-tag analog at all; "edge_control" is a name-
-// only classification - a product named "pomade", "edge control" or
-// "gel lock" is by definition a coily-hair styling product regardless of
-// whether its ingredients carry occlusive/emollient function tags yet.
-// Both get full strength without an ingredient evidence check.
-const NAME_KEYWORD_EVIDENCE_EXEMPT = new Set(["natural", "edge_control"]);
+// "natural" has no function-tag analog at all; "edge_control" and
+// "curl_custard" are name-only classifications - a product named "pomade"
+// / "gel lock" / "custard" / "honey curl" is by definition a coily-hair
+// styling product regardless of whether its ingredients carry
+// occlusive/emollient function tags yet. All get full-strength penalties
+// without an ingredient evidence check.
+const NAME_KEYWORD_EVIDENCE_EXEMPT = new Set(["natural", "edge_control", "curl_custard"]);
 
 // 0-1: what proportion of this product's scored ingredients back up the
 // given category's claim. "volume" checks position instead of function
