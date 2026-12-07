@@ -12,7 +12,7 @@ const BathroomScene3D = dynamic(() => import("./BathroomScene3D"), { ssr: false 
 
 // ─── Zone classification ───────────────────────────────────────────────────
 const IN_SHOWER_SET  = new Set(["shampoo","conditioner","deep-conditioner","deep conditioner","co-wash","cleanser"]);
-const OUT_SHOWER_SET = new Set(["leave-in","styler","oil","serum","cream","gel","mousse","spray"]);
+const OUT_SHOWER_SET = new Set(["leave-in","styler","oil","serum","cream","gel","mousse","spray","dry shampoo","dry-shampoo"]);
 
 function getShelfZone(item: CartItem): "shower" | "vanity" {
   if (item.product_type === "fake_hair" || item.product_type === "tool") return "vanity";
@@ -22,8 +22,9 @@ function getShelfZone(item: CartItem): "shower" | "vanity" {
     if (OUT_SHOWER_SET.has(l)) return "vanity";
   }
   const name = item.product_name.toLowerCase();
-  if (/shampoo|wash|cleanser/.test(name))       return "shower";
-  if (/conditioner|mask|treatment/.test(name))  return "shower";
+  if (/dry shampoo/.test(name))                            return "vanity";
+  if (/shampoo|wash|cleanser/.test(name))                  return "shower";
+  if (/conditioner|mask|treatment/.test(name))             return "shower";
   return "vanity";
 }
 
