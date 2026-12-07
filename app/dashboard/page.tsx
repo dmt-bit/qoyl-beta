@@ -94,13 +94,43 @@ function DashboardContent() {
   const [shelfItems, setShelfItems] = useState<CartItem[]>([]);
   const [shelfLoaded, setShelfLoaded] = useState(false);
 
+  // Travel suitcase (most recent style_cart with style_match_id NOT NULL)
+  type SuitcaseData = {
+    cart_id: string;
+    travel_kit_id: string;
+    destination: string | null;
+    departure_date: string | null;
+    return_date: string | null;
+    travel_month: string | null;
+    item_count: number;
+  };
+  const [suitcase, setSuitcase] = useState<SuitcaseData | null>(null);
+
   useEffect(() => {
     if (!user?.id) return;
     let cancelled = false;
-    // Always call seed first. The seed endpoint is idempotent — it returns
-    // the existing shelf immediately when it's already populated with
-    // profile-aware categories, and re-seeds when the shelf is empty or
-    // was seeded with the old generic 6-category approach.
+    fetch(`/api/shelf/suitcase?user_id=${user.id}`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (!cancelled) setSuitcase(json.suitcase ?? null);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [user]);
+
+  // Track key profile fields to detect changes that should trigger a re-seed.
+  // The seed endpoint compares expected vs. actual shelf labels server-side,
+  // so this dependency array just needs to cover the fields that drive
+  // which product categories appear on the shelf.
+  const profileSeedKey = hairProfile
+    ? `${hairProfile.curl_type}|${hairProfile.porosity}|${hairProfile.routine_focus}|${hairProfile.extensions}`
+    : null;
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    // Always call seed — it returns immediately when the shelf already matches
+    // the current profile, and re-seeds when the profile has changed.
     fetch("/api/shelf/seed", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -129,7 +159,9 @@ function DashboardContent() {
         if (!cancelled) setShelfLoaded(true);
       });
     return () => { cancelled = true; };
-  }, [user]);
+  // Re-run when user changes OR when profile fields that affect shelf categories change.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, profileSeedKey]);
 
   if (!checkedAccess) {
     return (
@@ -211,6 +243,47 @@ function DashboardContent() {
         {!shelfLoaded && (
           <p className="mt-16 text-center text-sm text-dark/40">Loading your shelf...</p>
         )}
+
+        {/* My suitcase — most recent travel kit */}
+        <div className="mt-8">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-dark/30">
+            My suitcase
+          </p>
+          {suitcase ? (
+            <Link
+              href="/travel"
+              className="flex items-center justify-between rounded-2xl border border-bronze/20 bg-warm/30 px-5 py-4 hover:border-bronze/40 transition-colors"
+              style={{ textDecoration: "none" }}
+            >
+              <div>
+                <p className="text-sm font-semibold text-dark">
+                  {suitcase.destination ?? "Travel kit"}
+                </p>
+                <p className="mt-0.5 text-xs text-dark/50">
+                  {suitcase.item_count} item{suitcase.item_count !== 1 ? "s" : ""} packed
+                  {suitcase.departure_date
+                    ? ` · ${new Date(`${suitcase.departure_date}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
+                    : suitcase.travel_month
+                    ? ` · ${suitcase.travel_month}`
+                    : ""}
+                </p>
+              </div>
+              <span className="text-lg">🧳</span>
+            </Link>
+          ) : (
+            <Link
+              href="/travel"
+              className="flex items-center justify-between rounded-2xl border border-dashed border-bronze/25 bg-transparent px-5 py-4 hover:border-bronze/40 transition-colors"
+              style={{ textDecoration: "none" }}
+            >
+              <div>
+                <p className="text-sm font-medium text-dark/70">Pack your travel kit</p>
+                <p className="mt-0.5 text-xs text-dark/40">Get 5 products for your destination</p>
+              </div>
+              <span className="text-base text-dark/30">→</span>
+            </Link>
+          )}
+        </div>
       </div>
     </main>
     <PushOptIn autoPrompt={true} />

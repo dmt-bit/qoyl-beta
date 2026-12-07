@@ -126,6 +126,18 @@ type CatalogRow = {
   catalog_brands: { name: string } | { name: string }[] | null;
 };
 
+function profileSlugFingerprint(slugs: string[]): string {
+  return [...slugs].sort().join(",");
+}
+
+function shelfSlugFingerprint(items: CartItem[]): string {
+  // Extract the slugs that are encoded as secondary_category_labels.
+  // We compare the sorted set of labels to detect profile changes.
+  const labels = items.flatMap((i) => i.secondary_category_labels ?? []);
+  const unique = Array.from(new Set(labels));
+  return unique.sort().join(",");
+}
+
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const userId: string | undefined = body?.user_id;
@@ -136,32 +148,22 @@ export async function POST(request: Request) {
 
   const admin = getSupabaseAdmin();
 
-  // Fetch the existing shelf (if any)
-  const { data: existing } = await admin
-    .from("style_cart")
-    .select("id, items")
-    .eq("user_id", userId)
-    .is("style_match_id", null)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const existingItems: CartItem[] = Array.isArray(existing?.items)
-    ? (existing!.items as CartItem[])
-    : [];
-
-  // If the shelf is already populated with a non-generic seed, return early.
-  if (existingItems.length > 0 && !isOldGenericShelf(existingItems)) {
-    console.log(`[shelf/seed] Shelf already populated (profile-aware) for user ${userId}: ${existingItems.length} items`);
-    return NextResponse.json({ cart_id: existing!.id, items: existingItems, seeded: false });
-  }
-
-  // Fetch the user's hair profile so we can pick the right categories
-  const { data: profile } = await admin
-    .from("hair_profiles")
-    .select("curl_type, porosity, extensions, routine_focus, extension_type")
-    .eq("user_id", userId)
-    .maybeSingle();
+  // Fetch profile and existing shelf in parallel
+  const [{ data: existing }, { data: profile }] = await Promise.all([
+    admin
+      .from("style_cart")
+      .select("id, items")
+      .eq("user_id", userId)
+      .is("style_match_id", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    admin
+      .from("hair_profiles")
+      .select("curl_type, porosity, extensions, routine_focus, extension_type")
+      .eq("user_id", userId)
+      .maybeSingle(),
+  ]);
 
   const curlType = profile?.curl_type ?? null;
   const porosity = profile?.porosity ?? null;
@@ -171,10 +173,30 @@ export async function POST(request: Request) {
 
   console.log(`[shelf/seed] Profile for ${userId}: curl_type=${curlType}, porosity=${porosity}, extensions=${extensions}`);
 
+  const existingItems: CartItem[] = Array.isArray(existing?.items)
+    ? (existing!.items as CartItem[])
+    : [];
+
   const slots = routineSlugsForProfile({ curlType, porosity, extensions, routineFocus, extensionType });
   const slugs = Array.from(new Set(slots.map((s) => s.slug)));
 
   console.log(`[shelf/seed] Slots (${slots.length}): ${slots.map((s) => s.slug).join(", ")}`);
+
+  // If the shelf already exists and matches the current profile's expected
+  // labels, return early — no re-seed needed.
+  // We compare the sorted set of category labels between the existing shelf
+  // and what the current profile would generate (using label strings because
+  // that's what's persisted in secondary_category_labels).
+  if (existingItems.length > 0 && !isOldGenericShelf(existingItems)) {
+    const expectedLabels = slots.map((s) => s.label);
+    const expectedFp = profileSlugFingerprint(expectedLabels);
+    const currentFp = shelfSlugFingerprint(existingItems);
+    if (expectedFp === currentFp) {
+      console.log(`[shelf/seed] Shelf up-to-date for user ${userId}: ${existingItems.length} items`);
+      return NextResponse.json({ cart_id: existing!.id, items: existingItems, seeded: false });
+    }
+    console.log(`[shelf/seed] Profile changed for user ${userId} — re-seeding (was: ${currentFp}, now: ${expectedFp})`);
+  }
 
   // Look up all relevant category IDs in one query
   const { data: catRows, error: catError } = await admin
