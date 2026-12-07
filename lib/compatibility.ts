@@ -1242,10 +1242,13 @@ const NAME_KEYWORD_CATEGORIES: {
   {
     category: "protective_styling",
     label: "protective styling",
-    keywords: ["braid", "loc", "twist", "protective", "extension"],
+    keywords: ["braid", "locs", "twist", "protective", "extension"],
     // No "protective_styling" concern exists in this app - family alone
     // (coily hair being the most common protective-styling wearer) is
     // the only real signal available here.
+    // Note: "loc" (without the s) is omitted to avoid false-positives on
+    // "lock" / "locking" / "gel lock" - which are pomade/edge-control
+    // names, not protective-style terms.
     score: ({ family }) => (family === "coily" ? 6 : 0),
   },
   {
@@ -1265,6 +1268,31 @@ const NAME_KEYWORD_CATEGORIES: {
       if (family === "straight") return 3;
       if (family === "coily") return -5;
       return 0;
+    },
+  },
+  {
+    // Edge-control products, pomades, and "gel lock" / "hair grease"
+    // styling products are formulated for coily/4x hair - they're built
+    // around heavy occlusives (petrolatum, beeswax, castor oil) to lay
+    // down coils and edges. The weight-modifier already penalizes
+    // very_heavy products for straight/wavy hair (-35/-25 points), but
+    // name-based recognition catches products whose key heavy ingredients
+    // sit below the top-8 scoring window (e.g. a gel whose petrolatum
+    // is at position 12). "lock" appears as a keyword only as "gel lock"
+    // and "loc" only as "locs" (see protective_styling above) so this
+    // won't collide with legitimate hold-spray/gel language.
+    category: "edge_control",
+    label: "edge control / pomade",
+    keywords: [
+      "edge control", "edge tamer", "edge wax", "edge gel",
+      "pomade", "gel lock", "gel-lock",
+      "hair grease", "petroleum jelly",
+    ],
+    score: ({ family }) => {
+      if (family === "straight") return -12;
+      if (family === "wavy") return -8;
+      if (family === "coily") return 6;
+      return 0; // curly - neutral; some use pomade, some don't
     },
   },
 ];
@@ -1302,8 +1330,16 @@ const NAME_KEYWORD_EVIDENCE_FUNCTIONS: Partial<Record<string, string[]>> = {
   protective_styling: ["occlusive", "emollient"],
   anti_dandruff: ["scalp_active"],
   wavy: ["humectant", "conditioning_agent"],
+  // edge_control is intentionally absent: it's in NAME_KEYWORD_EVIDENCE_EXEMPT
+  // instead - the name alone ("pomade", "edge control", "gel lock") is
+  // sufficient classification without needing ingredient function backing.
 };
-const NAME_KEYWORD_EVIDENCE_EXEMPT = new Set(["natural"]);
+// "natural" has no function-tag analog at all; "edge_control" is a name-
+// only classification - a product named "pomade", "edge control" or
+// "gel lock" is by definition a coily-hair styling product regardless of
+// whether its ingredients carry occlusive/emollient function tags yet.
+// Both get full strength without an ingredient evidence check.
+const NAME_KEYWORD_EVIDENCE_EXEMPT = new Set(["natural", "edge_control"]);
 
 // 0-1: what proportion of this product's scored ingredients back up the
 // given category's claim. "volume" checks position instead of function
