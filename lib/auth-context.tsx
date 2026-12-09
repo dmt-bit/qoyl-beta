@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { fetchHairProfileByUserId, HairProfile } from "@/lib/hairProfile";
+import { deriveLocationFactors } from "@/lib/profileLocation";
 import { supabase } from "@/lib/supabase";
 
 type AuthContextValue = {
@@ -35,7 +36,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loadHairProfile = useCallback(async (userId: string) => {
     setHairProfileLoading(true);
-    const profile = await fetchHairProfileByUserId(userId);
+    let profile = await fetchHairProfileByUserId(userId);
+
+    // Keep the stored climate and water hardness in step with the zip
+    // code. This is what makes a zip change recalibrate automatically no
+    // matter how it was made (the profile form, an admin edit, a direct
+    // database change), and it also brings older profiles up to date
+    // whenever the climate map improves. updated_at is deliberately left
+    // alone so this never restarts the 30-day profile edit lock.
+    if (profile) {
+      const derived = deriveLocationFactors(profile.zip_code);
+      if (
+        derived &&
+        (derived.climate !== profile.climate || derived.waterHardness !== profile.water_hardness)
+      ) {
+        profile = { ...profile, climate: derived.climate, water_hardness: derived.waterHardness };
+        supabase
+          .from("hair_profiles")
+          .update({ climate: derived.climate, water_hardness: derived.waterHardness })
+          .eq("id", profile.id)
+          .then(({ error }) => {
+            if (error) console.warn("[auth-context] Climate re-detection save failed:", error.message);
+          });
+      }
+    }
+
     setHairProfile(profile);
     if (profile) {
       localStorage.setItem("hair_profile_id", profile.id);

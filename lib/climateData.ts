@@ -30,9 +30,40 @@ const ZIP3_CLIMATE_OVERRIDES: { min: number; max: number; climate: ClimateZone }
   // causes problems for hair, so cold-dry is the more useful
   // classification here than Illinois's statewide humid-summers default.
   { min: 606, max: 608, climate: "cold-dry" },
-  // Houston / Galveston - Gulf Coast humidity, not Texas's statewide dry
-  // default.
-  { min: 770, max: 779, climate: "humid" },
+  // Texas east of roughly the I-35 / Hill Country line is humid
+  // subtropical (Dallas-Fort Worth, East Texas, Houston and the Gulf
+  // Coast, San Antonio, Austin, Corpus Christi, the Rio Grande Valley),
+  // not the statewide dry default. 768-769 (San Angelo area) and 790-799
+  // (Panhandle, Lubbock, Abilene, Midland, El Paso) stay dry.
+  { min: 750, max: 767, climate: "humid" },
+  { min: 770, max: 789, climate: "humid" },
+
+  // Northern Florida (Jacksonville, Tallahassee, Panama City, Pensacola,
+  // Gainesville) is humid subtropical with real winters. South and
+  // central Florida (Miami, Fort Lauderdale, Orlando, Tampa, Fort Myers,
+  // Naples, the Keys) stay tropical.
+  { min: 320, max: 326, climate: "humid" },
+
+  // Colorado: Denver, the Front Range and the mountains have cold, dry
+  // winters at altitude, which is the cold-dry case rather than the
+  // statewide arid-desert default.
+  { min: 800, max: 816, climate: "cold-dry" },
+
+  // Eastern Washington (Spokane, Yakima, Wenatchee, Tri-Cities) is on the
+  // dry side of the Cascades with cold winters.
+  { min: 988, max: 994, climate: "cold-dry" },
+  // Eastern and southern Oregon (Medford, Klamath Falls, Bend, Pendleton,
+  // Ontario) is dry high desert, not the Willamette Valley's wet climate.
+  { min: 975, max: 979, climate: "dry" },
+
+  // Oklahoma: Oklahoma City and Tulsa are humid subtropical. Only the
+  // Panhandle (739) is the dry High Plains the statewide default fits.
+  { min: 730, max: 738, climate: "humid" },
+  { min: 740, max: 749, climate: "humid" },
+  // Eastern Kansas (Kansas City KS, Topeka, Wichita) and eastern Nebraska
+  // (Omaha, Lincoln) have humid summers. Western Kansas/Nebraska stay dry.
+  { min: 660, max: 673, climate: "humid" },
+  { min: 680, max: 689, climate: "humid" },
 ];
 
 // One bucket per state - a simplification for large states (Texas,

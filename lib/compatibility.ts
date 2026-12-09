@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { classifyProductWeight, ProductWeight } from "@/lib/productWeight";
+import { deriveLocationFactors } from "@/lib/profileLocation";
 
 export type Match = {
   ingredient_name: string;
@@ -1698,7 +1699,7 @@ const NON_CLIMATE_FORMULA_CATEGORIES = new Set(["shampoo", "dry-shampoo", "pre-s
 // Single tuning knob for every climate rule below. 1 = the base point
 // values written in each rule; raise it to make climate matter more to
 // rankings, lower it to make it matter less.
-const CLIMATE_RULE_SCALE = 1.25;
+const CLIMATE_RULE_SCALE = 1.5;
 const SEALING_FUNCTIONS = new Set(["emollient", "occlusive"]);
 
 function isFilmFormerOrSilicone(m: Match): boolean {
@@ -1940,6 +1941,11 @@ type ProfileRow = {
   scalp_condition: string | null;
   climate: string | null;
   water_hardness: string | null;
+  // When present and plausible, climate and water hardness are derived
+  // from it (see lib/profileLocation.ts) instead of trusting the stored
+  // columns, so a changed zip or an improved climate map applies
+  // immediately. Callers whose select omits it keep using the stored values.
+  zip_code?: string | null;
   // Optional - not every caller's select includes it (e.g.
   // lib/travelKitGenerator.ts doesn't apply age-based or concern-based
   // scoring), so these just fall back to no adjustment rather than
@@ -1989,9 +1995,11 @@ export function buildScoringProfile(
     ? bumpPorosityForColorTreatment(naturalPorosity)
     : naturalPorosity;
 
+  const fromZip = deriveLocationFactors(row.zip_code);
+
   return {
-    climate: climateOverride !== undefined ? climateOverride : row.climate,
-    waterHardness: row.water_hardness,
+    climate: climateOverride !== undefined ? climateOverride : fromZip?.climate ?? row.climate,
+    waterHardness: fromZip?.waterHardness ?? row.water_hardness,
     porosity,
     scalpCondition: normalizeScalpCondition(row.scalp_condition),
     family: curlFamily(row.curl_type),
@@ -2091,7 +2099,7 @@ async function loadScoringProfile(): Promise<
   const { data: profile, error: profileError } = await supabase
     .from("hair_profiles")
     .select(
-      "curl_type, porosity, scalp_condition, strand_thickness, climate, water_hardness, adult_age_range, hair_concerns, hair_goals, color_treated"
+      "curl_type, porosity, scalp_condition, strand_thickness, zip_code, climate, water_hardness, adult_age_range, hair_concerns, hair_goals, color_treated"
     )
     .eq("id", profileId)
     .single();

@@ -48,7 +48,7 @@ export async function GET(request: Request) {
     const { data: profileRow } = await getSupabaseAdmin()
       .from("hair_profiles")
       .select(
-        "curl_type, porosity, scalp_condition, climate, water_hardness, hair_concerns, adult_age_range, color_treated"
+        "curl_type, porosity, scalp_condition, zip_code, climate, water_hardness, hair_concerns, adult_age_range, color_treated"
       )
       .eq("user_id", userId)
       .maybeSingle();
