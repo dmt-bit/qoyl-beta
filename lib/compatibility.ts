@@ -64,9 +64,24 @@ export const INGREDIENT_FUNCTION_LABELS: Record<string, string> = {
   uv_filter: "UV Filter",
 };
 
+// One ingredient's pull on the score, relative to a neutral 5/10, in
+// points on the 0-100 scale (positive helped, negative hurt). Powers the
+// "what moved your score" list.
+export type ScoreContributor = {
+  name: string;
+  position: number;
+  score: number;
+  impact: number;
+};
+
 export type ScoreResult = {
   normalizedScore: number;
   matches: Match[];
+  // Up to three ingredients that pulled the score up / down the most.
+  // Filler ingredients (see isFillerMatch) are down-weighted, so they
+  // rarely appear here.
+  topHelped: ScoreContributor[];
+  topHurt: ScoreContributor[];
   productWeight: ProductWeight;
   // Product-name keyword scoring (see getNameKeywordModifiers below) -
   // nameKeywordModifier is already folded into normalizedScore;
@@ -1651,6 +1666,13 @@ export type ScoringProfile = {
   // ingredients, since there's no higher tier left to bump to. See
   // applyColorTreatedAdjustment.
   colorTreatedAlreadyHighPorosity: boolean;
+  // "fine" | "medium" | "coarse" when known. Fine strands are weighed down
+  // more easily by heavy formulas; coarse strands tolerate and often
+  // benefit from them. See detectStrandInteractions.
+  strandThickness?: string | null;
+  // True when the user has a shower filter. Hard water is then scored as
+  // moderate, since the filter removes much of the mineral load.
+  showerFilter?: boolean;
   // Set only by buildBabyScoringProfile/buildChildScoringProfile (see
   // below) - undefined/false for every ordinary adult profile, so this
   // is fully additive and changes nothing for the existing scoring paths.
@@ -1827,6 +1849,116 @@ function detectClimateInteractions(
   return out;
 }
 
+// ---- Strand thickness, harmful-ingredient and filler rules ----------------
+//
+// Strand thickness was collected on the profile but never reached scoring.
+// Fine strands are weighed down by heavy formulas far more easily than
+// medium ones; coarse strands tolerate, and usually need, richer ones. These
+// stack on top of the curl-family weight modifier, so they only add the
+// thickness-specific part. Rinse-out treatments are exempt for the same
+// reason getWeightModifier exempts them.
+function detectStrandInteractions(
+  profile: ScoringProfile,
+  productWeight: ProductWeight,
+  category: string | null
+): IngredientInteraction[] {
+  const { strandThickness } = profile;
+  if (strandThickness !== "fine" && strandThickness !== "coarse") return [];
+  if (category && RINSE_OUT_TREATMENT_CATEGORIES.includes(category)) return [];
+
+  if (strandThickness === "fine") {
+    if (productWeight === "very_heavy")
+      return [{ interactionId: "fine_strands_very_heavy", modifier: -8, explanation: "Fine strands are easily weighed down, and this formula is very heavy." }];
+    if (productWeight === "heavy")
+      return [{ interactionId: "fine_strands_heavy", modifier: -4, explanation: "Fine strands are easily weighed down by heavy formulas." }];
+    if (productWeight === "ultralight")
+      return [{ interactionId: "fine_strands_ultralight", modifier: 2, explanation: "Very lightweight formulas suit fine strands." }];
+    if (productWeight === "light")
+      return [{ interactionId: "fine_strands_light", modifier: 1, explanation: "Lightweight formulas suit fine strands." }];
+    return [];
+  }
+
+  if (productWeight === "very_heavy")
+    return [{ interactionId: "coarse_strands_very_heavy", modifier: 4, explanation: "Coarse strands handle, and often need, rich formulas." }];
+  if (productWeight === "heavy")
+    return [{ interactionId: "coarse_strands_heavy", modifier: 3, explanation: "Coarse strands handle richer formulas well." }];
+  if (productWeight === "ultralight")
+    return [{ interactionId: "coarse_strands_ultralight", modifier: -2, explanation: "Very light formulas may not give coarse strands enough richness." }];
+  if (productWeight === "light")
+    return [{ interactionId: "coarse_strands_light", modifier: -1, explanation: "Lightweight formulas can be underpowered for coarse strands." }];
+  return [];
+}
+
+// A weighted mean lets one bad ingredient get averaged away by the rest of
+// the label. This is a separate, additive penalty for ingredients that
+// score poorly for this profile and sit high in the formula (where they
+// are present in meaningful amounts). Formaldehyde releasers have their own
+// override, and baby/child profiles have their own safety adjustments, so
+// both are skipped here to avoid penalizing the same ingredient twice.
+function detectHarmfulIngredients(
+  matches: Match[],
+  profile: ScoringProfile
+): IngredientInteraction[] {
+  if (profile.babySafety || profile.childSafety) return [];
+
+  const flagged = matches.filter(
+    (m) =>
+      m.position <= 10 &&
+      m.score <= 3 &&
+      !FORMALDEHYDE_RELEASERS.has(m.inciName.trim().toLowerCase())
+  );
+  if (flagged.length === 0) return [];
+
+  const positionFactor = (position: number) => (position <= 3 ? 2 : position <= 6 ? 1.5 : 1);
+  const total = flagged.reduce((acc, m) => acc + (4 - m.score) * positionFactor(m.position), 0);
+  const modifier = -Math.min(12, Math.round(total));
+  if (modifier === 0) return [];
+
+  const names = [...flagged]
+    .sort((a, b) => a.position - b.position)
+    .slice(0, 2)
+    .map((m) => m.ingredient_name)
+    .join(" and ");
+  return [
+    {
+      interactionId: "harmful_ingredient_high",
+      modifier,
+      explanation: `${names} sits high in this formula and scores poorly for your hair profile.`,
+    },
+  ];
+}
+
+// Filler: preservatives, pH adjusters, water/carrier solvents, fragrance
+// and colorants that landed on a neutral score. They are on almost every
+// label and, counted at full weight, pull every product toward the middle
+// (a long tail of neutral ingredients used to lift a harsh formula by ~8
+// points). Anything the profile actually reacts to is not neutral, so a
+// scored-low fragrance on a sensitive scalp, or a drying alcohol, keeps
+// its full weight.
+const FILLER_FUNCTIONS = new Set(["preservative", "ph_adjuster", "solvent", "fragrance", "colorant"]);
+const FILLER_WEIGHT_FACTOR = 0.1;
+
+// Antioxidants (botanical extracts, tocopherol) and thickeners that sit
+// past the first ten ingredients are present at trace levels, usually
+// under 1% of the formula, where label order stops meaning anything. They
+// look "good" on paper (a 7 each) and used to prop up weak formulas.
+const TRACE_FUNCTIONS = new Set(["antioxidant", "thickener"]);
+const TRACE_POSITION_START = 10;
+
+function isFillerMatch(m: Match): boolean {
+  if (m.primaryFunction === null) return false;
+  if (isDryingAlcohol(m)) return false;
+  if (FILLER_FUNCTIONS.has(m.primaryFunction)) return m.score >= 5 && m.score <= 7;
+  if (TRACE_FUNCTIONS.has(m.primaryFunction)) {
+    return m.position > TRACE_POSITION_START && m.score >= 5 && m.score <= 8;
+  }
+  return false;
+}
+
+function effectiveWeight(m: Match): number {
+  return isFillerMatch(m) ? m.weight * FILLER_WEIGHT_FACTOR : m.weight;
+}
+
 function detectIngredientInteractions(
   matches: Match[],
   profile: ScoringProfile,
@@ -1837,6 +1969,8 @@ function detectIngredientInteractions(
   const interactions: IngredientInteraction[] = [];
 
   interactions.push(...detectClimateInteractions(matches, profile, productWeight, category));
+  interactions.push(...detectStrandInteractions(profile, productWeight, category));
+  interactions.push(...detectHarmfulIngredients(matches, profile));
 
   // 1 - multiple humectants in a dry climate compound the moisture-
   // drawing problem each one already has individually.
@@ -1946,6 +2080,11 @@ type ProfileRow = {
   // columns, so a changed zip or an improved climate map applies
   // immediately. Callers whose select omits it keep using the stored values.
   zip_code?: string | null;
+  // "fine" | "medium" | "coarse" | "not_sure", and "yes" | "no" |
+  // "not_sure" - both collected on the profile form. Optional because not
+  // every caller's select includes them; missing means no adjustment.
+  strand_thickness?: string | null;
+  shower_filter?: string | null;
   // Optional - not every caller's select includes it (e.g.
   // lib/travelKitGenerator.ts doesn't apply age-based or concern-based
   // scoring), so these just fall back to no adjustment rather than
@@ -1996,10 +2135,19 @@ export function buildScoringProfile(
     : naturalPorosity;
 
   const fromZip = deriveLocationFactors(row.zip_code);
+  const showerFilter = row.shower_filter === "yes";
+  const storedHardness = fromZip?.waterHardness ?? row.water_hardness;
+  const strandThickness =
+    row.strand_thickness === "fine" || row.strand_thickness === "medium" || row.strand_thickness === "coarse"
+      ? row.strand_thickness
+      : null;
 
   return {
     climate: climateOverride !== undefined ? climateOverride : fromZip?.climate ?? row.climate,
-    waterHardness: fromZip?.waterHardness ?? row.water_hardness,
+    // A shower filter takes the edge off hard water, so score it as moderate.
+    waterHardness: showerFilter && storedHardness === "hard" ? "moderate" : storedHardness,
+    strandThickness,
+    showerFilter,
     porosity,
     scalpCondition: normalizeScalpCondition(row.scalp_condition),
     family: curlFamily(row.curl_type),
@@ -2099,7 +2247,7 @@ async function loadScoringProfile(): Promise<
   const { data: profile, error: profileError } = await supabase
     .from("hair_profiles")
     .select(
-      "curl_type, porosity, scalp_condition, strand_thickness, zip_code, climate, water_hardness, adult_age_range, hair_concerns, hair_goals, color_treated"
+      "curl_type, porosity, scalp_condition, strand_thickness, shower_filter, zip_code, climate, water_hardness, adult_age_range, hair_concerns, hair_goals, color_treated"
     )
     .eq("id", profileId)
     .single();
@@ -2183,6 +2331,8 @@ export function resolveScoreResult(
       unscoredIngredientNames: [],
       interactionsDetected: [],
       formaldehydeReleasersPresent: [],
+      topHelped: [],
+      topHurt: [],
       hasIngredientData: false,
     };
   }
@@ -2357,8 +2507,31 @@ export function resolveScoreResult(
   // 0-100 scale as before since both the numerator and denominator carry
   // the weight. Capped defensively at 100 - the weighted mean can't
   // mathematically exceed it, but the cap makes that guarantee explicit.
-  const weightedSum = matchList.reduce((acc, m) => acc + m.score * m.weight, 0);
-  const weightTotal = matchList.reduce((acc, m) => acc + m.weight, 0);
+  // Filler ingredients count for a tenth of their position weight (see
+  // isFillerMatch) so they stop diluting the ingredients that matter.
+  const weightedSum = matchList.reduce((acc, m) => acc + m.score * effectiveWeight(m), 0);
+  const weightTotal = matchList.reduce((acc, m) => acc + effectiveWeight(m), 0);
+
+  // Each ingredient's pull on the score relative to a neutral 5/10, in
+  // points on the 0-100 scale, for the "what moved your score" list.
+  const contributors: ScoreContributor[] = matchList.map((m) => ({
+    name: m.ingredient_name,
+    position: m.position,
+    score: m.score,
+    impact:
+      weightTotal === 0
+        ? 0
+        : Math.round(((m.score - 5) * effectiveWeight(m) * 10 * 10) / weightTotal) / 10,
+  }));
+  const topHelped = contributors
+    .filter((c) => c.impact >= 0.5)
+    .sort((a, b) => b.impact - a.impact)
+    .slice(0, 3);
+  const topHurt = contributors
+    .filter((c) => c.impact <= -0.5)
+    .sort((a, b) => a.impact - b.impact)
+    .slice(0, 3);
+
   const baseScore =
     weightTotal === 0
       ? 0
@@ -2413,6 +2586,8 @@ export function resolveScoreResult(
   return {
     normalizedScore,
     matches: matchList,
+    topHelped,
+    topHurt,
     productWeight,
     nameKeywordModifier,
     nameKeywordMatch,
@@ -2444,7 +2619,9 @@ async function scorePositionedIngredients(
         unscoredIngredientNames: [],
         interactionsDetected: [],
         formaldehydeReleasersPresent: [],
-        hasIngredientData: false,
+        topHelped: [],
+      topHurt: [],
+      hasIngredientData: false,
       },
     };
   }

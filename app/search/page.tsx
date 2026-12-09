@@ -39,6 +39,7 @@ import {
   weightFitNote,
 } from "@/lib/productWeight";
 import { supabase } from "@/lib/supabase";
+import ScoreMovers from "@/components/ScoreMovers";
 import { classifySearchEvent, logMlEvent } from "@/lib/mlEvents";
 import {
   EXTENSION_SEARCH_FILTERS,
@@ -515,6 +516,10 @@ function ResultCard({
                     {" "}are not yet in our database - scored as estimates (marked &quot;est.&quot; or &quot;unscored&quot; below)
                   </p>
                 )}
+                <ScoreMovers
+                  topHelped={scoreState.result.topHelped}
+                  topHurt={scoreState.result.topHurt}
+                />
                 {scoreState.result.interactionsDetected.length > 0 && (
                   <div className="mt-1.5">
                     <p className="font-mono text-[9px] font-medium text-bronze">
@@ -2548,6 +2553,10 @@ function SearchPageContent() {
                       {" "}are not yet in our database - scored as estimates (marked &quot;est.&quot; or &quot;unscored&quot; below)
                     </p>
                   )}
+                  <ScoreMovers
+                    topHelped={manualScoreResult.topHelped}
+                    topHurt={manualScoreResult.topHurt}
+                  />
                   {manualScoreResult.interactionsDetected.length > 0 && (
                     <div>
                       <p className="font-mono text-[9px] font-medium text-bronze">

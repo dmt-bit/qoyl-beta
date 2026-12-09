@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "score:check": "npx --yes tsx scripts/score-regression.ts"
   },
   "dependencies": {
     "@fal-ai/client": "^1.11.0",
