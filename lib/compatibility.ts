@@ -1679,13 +1679,163 @@ function isBondBuilderMatch(m: Match): boolean {
   return m.primaryFunction === "bond_builder" || m.secondaryFunction === "bond_builder";
 }
 
+// ---- Climate x hair type x formula (product-level) ----------------------
+//
+// Before this layer, climate only touched a short list of humectants
+// (applyClimateAdjustment / applyIngredientFunctionAdjustment). Products
+// with no humectant (silicone serums, light oils, most stylers) scored
+// identically in Miami and Phoenix, "tropical" scored the same as
+// "humid", "cold-dry" scored the same as "dry", and every hair type moved
+// in lockstep. These rules look at what the whole formula does in a given
+// climate for a given hair type. They are heuristics from common
+// haircare guidance, not lab results, and are kept modest (a few points
+// each) so climate shifts a ranking without overriding the formula.
+//
+// Intensity: tropical counts 1.5x humid for humidity rules; cold-dry
+// counts above dry for dryness rules (indoor heating, static, brittle
+// strands). Rounded to whole points.
+const NON_CLIMATE_FORMULA_CATEGORIES = new Set(["shampoo", "dry-shampoo", "pre-shampoo", "scalp-treatment"]);
+// Single tuning knob for every climate rule below. 1 = the base point
+// values written in each rule; raise it to make climate matter more to
+// rankings, lower it to make it matter less.
+const CLIMATE_RULE_SCALE = 1.25;
+const SEALING_FUNCTIONS = new Set(["emollient", "occlusive"]);
+
+function isFilmFormerOrSilicone(m: Match): boolean {
+  const n = m.inciName.trim().toLowerCase();
+  return (
+    m.primaryFunction === "film_former" ||
+    SILICONES.has(n) ||
+    n === "dimethiconol" ||
+    n === "pvp" ||
+    n.startsWith("vp/va") ||
+    n.startsWith("polyquaternium") ||
+    n.startsWith("acrylates")
+  );
+}
+function isDryingAlcohol(m: Match): boolean {
+  const n = m.inciName.trim().toLowerCase();
+  return n.includes("alcohol denat") || n.includes("denatured alcohol") || n.startsWith("sd alcohol");
+}
+
+function detectClimateInteractions(
+  matches: Match[],
+  profile: ScoringProfile,
+  productWeight: ProductWeight,
+  category: string | null
+): IngredientInteraction[] {
+  const { climate, family, porosity } = profile;
+  if (!climate || !family) return [];
+  if (category && NON_CLIMATE_FORMULA_CATEGORIES.has(category)) return [];
+
+  const out: IngredientInteraction[] = [];
+  const push = (id: string, modifier: number, explanation: string) => {
+    const rounded = Math.round(modifier * CLIMATE_RULE_SCALE);
+    if (rounded !== 0) out.push({ interactionId: id, modifier: rounded, explanation });
+  };
+  const top = (n: number) => matches.filter((m) => m.position <= n);
+  const isHeavy = productWeight === "heavy" || productWeight === "very_heavy";
+  const isRinseOut = category === "conditioner" || category === "co-wash" || category === "deep-conditioner" || category === "hair-mask";
+
+  if (isHumidClimate(climate)) {
+    const k = climate === "tropical" ? 1.5 : 1;
+
+    // Anti-humidity film formers and silicones keep ambient moisture from
+    // swelling the strand. Leave-in/styling formulas only; they rinse off
+    // in conditioners.
+    if (!isRinseOut && top(8).some(isFilmFormerOrSilicone)) {
+      const base: Record<CurlFamily, number> = { straight: 3, wavy: 4, curly: 4, coily: 3 };
+      push(
+        `anti_humidity_film_${climate}`,
+        base[family] * k,
+        climate === "tropical"
+          ? "Film formers and silicones help block humidity-driven frizz in tropical air."
+          : "Film formers and silicones help block humidity-driven frizz."
+      );
+    }
+
+    // Heavy formulas weigh fine/straight/wavy hair down faster in heat and
+    // humidity; curly hair tolerates more; coily hair benefits from the
+    // richness, so no penalty there.
+    if (isHeavy && !isRinseOut) {
+      const base: Record<CurlFamily, number> = { straight: -4, wavy: -3, curly: -1, coily: 0 };
+      push(
+        `heavy_in_${climate}`,
+        base[family] * k,
+        "Heavy formulas tend to feel limp and greasy on this hair type in warm, humid weather."
+      );
+    }
+
+    // Very high dew points: several humectants high on the label can swell
+    // the strand and cause frizz on straighter textures.
+    if (climate === "tropical" && (family === "straight" || family === "wavy")) {
+      const humectantsInTop6 = top(6).filter(isHumectantMatch).length;
+      if (humectantsInTop6 >= 2) {
+        push(
+          "humectant_heavy_tropical",
+          family === "straight" ? -3 : -2,
+          "Several humectants high in the formula can swell the strand and cause frizz in very humid air."
+        );
+      }
+    }
+  }
+
+  if (isDryClimate(climate)) {
+    const k = climate === "cold-dry" ? 1.5 : 1;
+
+    // Sealing oils, butters and emollients hold moisture in when the air
+    // has little to give. Richer hair types benefit most.
+    const sealerInTop6 = top(6).some(
+      (m) =>
+        (m.primaryFunction !== null && SEALING_FUNCTIONS.has(m.primaryFunction)) ||
+        (m.secondaryFunction !== null && SEALING_FUNCTIONS.has(m.secondaryFunction))
+    );
+    if (sealerInTop6) {
+      const base: Record<CurlFamily, number> = { straight: 1, wavy: 2, curly: 4, coily: 5 };
+      const hp = porosity === "high" ? 1.2 : 1;
+      push(
+        `sealing_in_${climate}`,
+        base[family] * k * hp,
+        climate === "cold-dry"
+          ? "Oils, butters and emollients help seal in moisture in cold, dry air."
+          : "Oils, butters and emollients help seal in moisture in dry air."
+      );
+    }
+
+    // Drying alcohols (not hairspray, where they are the point).
+    if (category !== "hairspray" && top(5).some(isDryingAlcohol)) {
+      const base: Record<CurlFamily, number> = { straight: -2, wavy: -3, curly: -4, coily: -4 };
+      push(
+        `drying_alcohol_${climate}`,
+        base[family] * k,
+        "Drying alcohol high in the formula pulls moisture from hair that is already losing it to dry air."
+      );
+    }
+
+    // Static and brittleness: cationic conditioning agents smooth and
+    // de-static the cuticle. Cold-dry only (indoor heating, hats, wool).
+    if (climate === "cold-dry" && top(8).some((m) => m.primaryFunction === "conditioning_agent")) {
+      push(
+        "anti_static_cold_dry",
+        3,
+        "Conditioning agents smooth the cuticle and cut static in cold, dry air."
+      );
+    }
+  }
+
+  return out;
+}
+
 function detectIngredientInteractions(
   matches: Match[],
   profile: ScoringProfile,
-  category: string | null = null
+  category: string | null = null,
+  productWeight: ProductWeight = "medium"
 ): IngredientInteraction[] {
   const { climate, porosity, family, scalpCondition, hairConcerns, colorTreated } = profile;
   const interactions: IngredientInteraction[] = [];
+
+  interactions.push(...detectClimateInteractions(matches, profile, productWeight, category));
 
   // 1 - multiple humectants in a dry climate compound the moisture-
   // drawing problem each one already has individually.
@@ -1992,7 +2142,7 @@ async function fetchScoreRows(
 // applies the curl-type adjustment, and computes the position-weighted
 // score. No I/O, so this is shared by every scoring entry point in this
 // file regardless of how the ingredient list or score rows were gathered.
-function resolveScoreResult(
+export function resolveScoreResult(
   ingredients: PositionedIngredient[],
   scoreRows: ScoreRow[],
   profile: ScoringProfile,
@@ -2238,7 +2388,7 @@ function resolveScoreResult(
 
   // Whole-formula interaction patterns (see detectIngredientInteractions) -
   // the last whole-product step before clamping to the final score.
-  const interactionsDetected = detectIngredientInteractions(matchList, profile, category);
+  const interactionsDetected = detectIngredientInteractions(matchList, profile, category, productWeight);
   const interactionModifierTotal = interactionsDetected.reduce((acc, i) => acc + i.modifier, 0);
   const normalizedScore = Math.min(100, Math.max(0, scoreBeforeInteractions + interactionModifierTotal));
 
