@@ -25,6 +25,39 @@ import type { CartItem } from "@/lib/styleCart";
 
 export const maxDuration = 60;
 
+// Fills in product photos (processed image first, then the original) for any
+// shelf item that has none. The seed returns items straight to the page, so
+// the photos have to be on them here, not left for a later /api/shelf call.
+async function withImages(
+  admin: ReturnType<typeof getSupabaseAdmin>,
+  items: CartItem[]
+): Promise<{ items: CartItem[]; changed: boolean }> {
+  const missing = items.filter((i) => !i.image_url && i.product_id).map((i) => i.product_id as string);
+  if (missing.length === 0) return { items, changed: false };
+
+  const { data: rows } = await admin
+    .from("catalog_products")
+    .select("id, processed_image_url, image_url")
+    .in("id", missing);
+
+  const urls = new Map<string, string>();
+  for (const r of rows ?? []) {
+    const url = (r.processed_image_url as string | null) ?? (r.image_url as string | null);
+    if (url) urls.set(r.id as string, url);
+  }
+
+  let changed = false;
+  const filled = items.map((item) => {
+    const url = item.product_id ? urls.get(item.product_id as string) : undefined;
+    if (!item.image_url && url) {
+      changed = true;
+      return { ...item, image_url: url };
+    }
+    return item;
+  });
+  return { items: filled, changed };
+}
+
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const userId: string | undefined = body?.user_id;
@@ -72,7 +105,12 @@ export async function POST(request: Request) {
   });
 
   if (existing && isSeedCurrent(existingItems, key, Date.now())) {
-    return NextResponse.json({ cart_id: existing.id, items: existingItems, seeded: false });
+    // A shelf seeded before photos were filled in gets them now, and keeps them.
+    const filled = await withImages(admin, existingItems);
+    if (filled.changed) {
+      await admin.from("style_cart").update({ items: filled.items }).eq("id", existing.id);
+    }
+    return NextResponse.json({ cart_id: existing.id, items: filled.items, seeded: false });
   }
 
   const porosity = profile?.porosity ?? null;
@@ -103,7 +141,8 @@ export async function POST(request: Request) {
   const suggestions = suggestionItems(picks, usedIds);
 
   const nowIso = new Date().toISOString();
-  const items = mergeShelf(existingItems, stampSeed([...routineItems, ...suggestions], key, nowIso));
+  const merged = mergeShelf(existingItems, stampSeed([...routineItems, ...suggestions], key, nowIso));
+  const { items } = await withImages(admin, merged);
 
   console.log(
     `[shelf/seed] ${userId}: ${routineItems.length} routine + ${suggestions.length} suggested, kept ${items.length - routineItems.length - suggestions.length} added`

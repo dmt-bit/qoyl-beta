@@ -91,7 +91,7 @@ function itemFrom(
     compat_score: Math.round(c.score),
     quantity: 1,
     status: "pending",
-    // Left empty on purpose: /api/shelf fills it from processed_image_url
+    // Left empty here: /api/shelf/seed fills it from processed_image_url
     // (background removed) when available.
     image_url: null,
     secondary_category_labels: [pick.categoryLabel],
