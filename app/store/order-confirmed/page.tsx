@@ -1,13 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import { readDemoOrder, type DemoOrderSummary } from "@/lib/demoMode";
 
 function OrderConfirmedInner() {
   const params  = useSearchParams();
   const orderId = params.get("order_id");
+  const isDemo = params.get("demo") === "1";
   const [copied, setCopied] = useState(false);
+  const [demoOrder, setDemoOrder] = useState<DemoOrderSummary | null>(null);
+  useEffect(() => {
+    if (isDemo) setDemoOrder(readDemoOrder());
+  }, [isDemo]);
+  const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
 
   async function copyId() {
     if (!orderId) return;
@@ -49,11 +56,12 @@ function OrderConfirmedInner() {
       <div style={{ animation: "fadeUp 0.5s 0.15s ease both", textAlign: "center", maxWidth: 420 }}>
         <h1 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 36,
           fontWeight: 300, color: "#1A1510", margin: "0 0 10px", lineHeight: 1.1 }}>
-          Order received
+          {isDemo ? "Demo order placed" : "Order received"}
         </h1>
         <p style={{ fontSize: 15, color: "#7A6E65", margin: "0 0 32px", lineHeight: 1.6 }}>
-          We&apos;re on it. The Qoyl team will purchase every item on your shelf
-          and ship them directly to your door.
+          {isDemo
+            ? "This was a walkthrough. No order was created and no card was charged."
+            : "We're on it. The Qoyl team will purchase every item on your shelf and ship them directly to your door."}
         </p>
       </div>
 
@@ -61,11 +69,18 @@ function OrderConfirmedInner() {
       <div style={{ animation: "fadeUp 0.5s 0.3s ease both", width: "100%", maxWidth: 380 }}>
         <div style={{ background: "white", borderRadius: 16, border: "1px solid #EAE4DC",
           padding: "22px 22px", display: "flex", flexDirection: "column", gap: 16 }}>
-          {[
-            { n: 1, title: "Payment confirmed", desc: "Your card has been charged securely via Stripe." },
-            { n: 2, title: "Qoyl shops for you", desc: "Our team sources your products from each retailer." },
-            { n: 3, title: "Ships to your door", desc: "You'll get a tracking number once your order ships." },
-          ].map(({ n, title, desc }) => (
+          {(isDemo
+            ? [
+                { n: 1, title: "Payment confirmed", desc: "In a real order, the card is charged securely via Stripe here." },
+                { n: 2, title: "Hair seller gets the order", desc: "The hair, with the pack count for this style and length, goes to the seller." },
+                { n: 3, title: "Ships to your door", desc: "Products, tools and hair arrive together, with the tutorial for your style." },
+              ]
+            : [
+                { n: 1, title: "Payment confirmed", desc: "Your card has been charged securely via Stripe." },
+                { n: 2, title: "Qoyl shops for you", desc: "Our team sources your products from each retailer." },
+                { n: 3, title: "Ships to your door", desc: "You'll get a tracking number once your order ships." },
+              ]
+          ).map(({ n, title, desc }) => (
             <div key={n} style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
               <div style={{ width: 28, height: 28, borderRadius: "50%",
                 background: "rgba(200,168,106,0.12)", border: "1.5px solid rgba(200,168,106,0.4)",
@@ -80,6 +95,28 @@ function OrderConfirmedInner() {
             </div>
           ))}
         </div>
+
+        {isDemo && demoOrder && (
+          <div style={{ marginTop: 16, background: "white", borderRadius: 16, border: "1px solid #EAE4DC", padding: "16px 18px" }}>
+            <p style={{ margin: "0 0 10px", fontSize: 10, letterSpacing: "0.1em", textTransform: "uppercase", color: "#9A8E82" }}>
+              Demo order summary
+            </p>
+            {demoOrder.items.map((i, idx) => (
+              <div key={idx} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "4px 0", fontSize: 12, color: "#5A4E42" }}>
+                <span>
+                  {i.quantity > 1 ? `${i.quantity} x ` : ""}
+                  {i.name}
+                  {i.is_sample ? " (sample hair)" : ""}
+                </span>
+                <span style={{ whiteSpace: "nowrap" }}>{i.price != null ? money(i.price * i.quantity) : "-"}</span>
+              </div>
+            ))}
+            <div style={{ borderTop: "1px solid #EAE4DC", marginTop: 8, paddingTop: 8, display: "flex", justifyContent: "space-between", fontSize: 13, color: "#1A1510", fontWeight: 500 }}>
+              <span>Total (not charged)</span>
+              <span>{money(demoOrder.total)}</span>
+            </div>
+          </div>
+        )}
 
         {/* Order ID */}
         {orderId && (
@@ -99,11 +136,11 @@ function OrderConfirmedInner() {
         )}
 
         {/* CTA */}
-        <a href="/dashboard" style={{ display: "block", marginTop: 20, padding: "13px 0",
+        <a href={isDemo ? "/style-match?demo=1" : "/dashboard"} style={{ display: "block", marginTop: 20, padding: "13px 0",
           borderRadius: 100, background: "linear-gradient(135deg,#C8A86A,#A8863A)",
           color: "#1A1510", textDecoration: "none", textAlign: "center",
           fontSize: 14, fontWeight: 500, letterSpacing: "0.06em", fontFamily: "inherit" }}>
-          Back to my bathroom
+          {isDemo ? "Run the demo again" : "Back to my bathroom"}
         </a>
       </div>
     </div>

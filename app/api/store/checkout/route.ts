@@ -3,6 +3,7 @@ import { getStripe } from "@/lib/stripe";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import type { CartItem } from "@/lib/styleCart";
 import { resolvePrice } from "@/lib/itemPricing";
+import { SAMPLE_HAIR_PURCHASABLE, isSampleItem } from "@/lib/sampleHair";
 
 // POST /api/store/checkout
 // Creates a Stripe Checkout session for the user's shelf items.
@@ -66,14 +67,22 @@ export async function POST(request: Request) {
 
   // Only include purchasable items; skip tutorials and zero-priced items.
   // resolvePrice applies: existing price_estimate → DB lookup → keyword fallback.
+  // Sample hair is a placeholder for sellers who have not joined yet: it is
+  // shown in the look but never charged (SAMPLE_HAIR_PURCHASABLE).
   const purchasable = items
     .filter((i) => i.product_type !== "tutorial")
+    .filter((i) => SAMPLE_HAIR_PURCHASABLE || !isSampleItem(i))
     .map((i) => ({ ...i, price_estimate: resolvePrice(i, priceById) }))
     .filter((i) => i.price_estimate != null && i.price_estimate > 0);
 
   if (!purchasable.length) {
+    const onlySamples = items.length > 0 && items.every((i) => i.product_type === "tutorial" || isSampleItem(i));
     return NextResponse.json(
-      { error: "No purchasable items in cart." },
+      {
+        error: onlySamples
+          ? "Sample hair is not for sale yet. Add products or tools to check out."
+          : "No purchasable items in cart.",
+      },
       { status: 400 }
     );
   }

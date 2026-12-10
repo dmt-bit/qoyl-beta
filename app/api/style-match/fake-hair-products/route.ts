@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { matchFakeHairProducts } from "@/lib/fakeHairMatcher";
 import type { HairAdditionPreference } from "@/lib/hairAdditionPreference";
+import { INSTALL_TYPE_OPTIONS, type InstallType } from "@/lib/installTypes";
+
+const VALID_INSTALL_TYPES = new Set<string>(INSTALL_TYPE_OPTIONS.map((o) => o.value));
 
 const VALID_PREFERENCES = new Set<HairAdditionPreference>([
   "human_hair_only",
@@ -26,6 +29,7 @@ export async function GET(request: Request) {
   const matchId = searchParams.get("match_id");
   let curlType = searchParams.get("curl_type");
   let hairColor = searchParams.get("hair_color");
+  const installParam = searchParams.get("install_type");
 
   const admin = getSupabaseAdmin();
   if (userId && (!curlType || !hairColor)) {
@@ -50,11 +54,15 @@ export async function GET(request: Request) {
     curlType,
     hairColor,
     hairLength: searchParams.get("hair_length"),
+    installType: installParam && VALID_INSTALL_TYPES.has(installParam) ? (installParam as InstallType) : null,
   });
 
-  if (matchId && matches.length > 0) {
+  // Seller analytics only count real seller listings. Sample hair has no
+  // seller and no row in fake_hair_products, so it is never logged.
+  const realMatches = matches.filter((m) => !m.is_sample);
+  if (matchId && realMatches.length > 0) {
     const { error } = await admin.from("style_match_product_impressions").insert(
-      matches.map((m) => ({
+      realMatches.map((m) => ({
         style_match_id: matchId,
         appeared_in: "shopping_list",
         impression_type: "shopping_list_placement",
@@ -72,6 +80,7 @@ export async function GET(request: Request) {
 
   // Click context is baked into each path so the client just renders a link.
   const withClickPath = matches.map((m) => {
+    if (m.is_sample) return { ...m, click_path: "" };
     const q = new URLSearchParams();
     if (matchId) q.set("style_match_id", matchId);
     q.set("color_matched", String(m.color_matched));

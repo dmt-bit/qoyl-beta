@@ -11,6 +11,15 @@ import { getToolsForProfile } from "@/lib/getToolsForProfile";
 import { TOOLS_CATALOG, type HairTool } from "@/lib/toolsData";
 import type { InstallType } from "@/lib/installTypes";
 import { installTypeCategoryPenalty, prioritizeCategoriesForInstallType } from "@/lib/installTypeContent";
+import {
+  applyCareCategories,
+  careNote,
+  materialModifier,
+  resolveAddedHairKind,
+  toolsSafeForHair,
+  type AddedHairKind,
+  type CareContext,
+} from "@/lib/hairCareFit";
 
 export type ScoredHairCareItem = {
   catalogProductId: string;
@@ -26,6 +35,10 @@ export type ScoredHairCareItem = {
   // before. Falls back to a plain score-tier sentence when no specific
   // keyword match drove the score.
   matchReason: string;
+  // Set when this pick was chosen or boosted for the ADDED hair's material
+  // (lib/hairCareFit.ts), e.g. "Light, scalp-friendly care for synthetic hair".
+  // The cart keeps these picks so material care is never cut from the look.
+  hairCareReason?: string | null;
   // Product photo from the catalog (processed_image_url preferred,
   // falls back to image_url). Used in the ShowerShelfCart display.
   image_url: string | null;
@@ -81,6 +94,10 @@ export type FakeHairItem = {
 export type FakeHairCatalogMatch = FakeHairMatch & { click_path: string };
 
 export type StyleShoppingList = {
+  // What the added hair is made of (null when no hair is added or unknown), and
+  // a plain-language note on how the product picks were adjusted for it.
+  addedHairKind: AddedHairKind | null;
+  hairCareNote: string | null;
   // Listed hair seller products that matched this style/hair. When
   // non-empty they replace the generic Amazon fake hair list in the UI.
   fakeHairCatalogMatches: FakeHairCatalogMatch[];
@@ -266,7 +283,9 @@ export function pickCategoriesForStyle(
 
 async function fetchScoredHairCareProducts(
   categorySlugs: string[],
-  installType: InstallType | null = null
+  installType: InstallType | null = null,
+  hairKind: AddedHairKind | null = null,
+  careCtx: CareContext = { installType: null, styleIsBraided: false, heatStyled: false }
 ): Promise<{ items: ScoredHairCareItem[]; uncoveredSlugs: string[] }> {
   const { data: categoryRows } = await supabase
     .from("categories")
@@ -313,11 +332,15 @@ async function fetchScoredHairCareProducts(
     const scores = await scoreCatalogProducts(pool.map((c) => c.id));
 
     const best = pool
-      .map((c) => ({
-        product: c,
-        score: scores[c.id]?.result?.normalizedScore ?? -1,
-        result: scores[c.id]?.result ?? null,
-      }))
+      .map((c) => {
+        const base = scores[c.id]?.result?.normalizedScore ?? -1;
+        // The added hair's material changes which product is right: a light
+        // scalp spray beats a heavy butter on synthetic braids, and a heat
+        // protectant is wasted on fibre that melts. Unscored (-1) stays unscored.
+        const mod = materialModifier(hairKind, { productName: c.name, categorySlug: slug }, careCtx);
+        const score = base < 0 ? base : Math.min(100, Math.max(0, base + mod.delta));
+        return { product: c, score, result: scores[c.id]?.result ?? null, careReason: mod.delta > 0 ? mod.reason : null };
+      })
       // scoreCatalogProducts already reranks by the real,
       // position-weighted, profile-aware score - a product with zero
       // linked ingredients comes back as a flat 0 (ScoreResult.
@@ -367,7 +390,8 @@ async function fetchScoredHairCareProducts(
       brandDomain: brandNameToDomain(brandName),
       categoryLabel: categoryLabel(slug),
       score: penalizedScore,
-      matchReason: matchReasonFor(best.result, penalizedScore),
+      matchReason: best.careReason ?? matchReasonFor(best.result, penalizedScore),
+      hairCareReason: best.careReason,
       image_url: (best.product as { processed_image_url?: string | null; image_url?: string | null }).processed_image_url
         ?? (best.product as { image_url?: string | null }).image_url
         ?? null,
@@ -418,6 +442,7 @@ async function fetchFakeHairCatalogMatches(input: {
   curlType: string | null;
   hairColor: string | null;
   hairLength: string | null;
+  installType?: string | null;
 }): Promise<FakeHairCatalogMatch[]> {
   const params = new URLSearchParams({ style_name: input.styleName });
   if (input.userId) params.set("user_id", input.userId);
@@ -426,6 +451,7 @@ async function fetchFakeHairCatalogMatches(input: {
   if (input.curlType) params.set("curl_type", input.curlType);
   if (input.hairColor) params.set("hair_color", input.hairColor);
   if (input.hairLength) params.set("hair_length", input.hairLength);
+  if (input.installType) params.set("install_type", input.installType);
 
   try {
     const res = await fetch(`/api/style-match/fake-hair-products?${params.toString()}`);
@@ -1196,16 +1222,44 @@ export async function buildStyleShoppingList(input: {
   // toner picks appear alongside the rest of the hair care section.
   includesColor?: boolean;
 }): Promise<StyleShoppingList> {
-  const baseCategorySlugs = pickCategoriesForStyle(
-    input.styleName,
-    input.styleDescription,
-    input.translationProductsNeeded
+  const preference = input.hairAdditionPreference ?? null;
+  const styleBlob = styleText(input.styleName, input.styleDescription);
+
+  // Added-hair matching runs first: what the matched hair is made of decides
+  // which care products the look needs (lib/hairCareFit.ts).
+  const hideForNaturalHairOnly = input.requiresFakeHair && preference === "natural_hair_only";
+  const showFakeHairSection = input.requiresFakeHair && !hideForNaturalHairOnly;
+  const fakeHairCatalogMatches = showFakeHairSection
+    ? await fetchFakeHairCatalogMatches({
+        styleName: input.styleName,
+        userId: input.userId ?? null,
+        matchId: input.matchId ?? null,
+        preference,
+        curlType: input.curlType ?? null,
+        hairColor: input.detectedColor ?? null,
+        hairLength: input.hairLength ?? null,
+        installType: input.installType ?? null,
+      })
+    : [];
+
+  const addedHairKind = resolveAddedHairKind({
+    addsHair: showFakeHairSection,
+    preference,
+    matchedMaterial: fakeHairCatalogMatches[0]?.hair_preference ?? fakeHairCatalogMatches[0]?.hair_type ?? null,
+    fakeHairType: input.fakeHairType,
+    styleIsBraided: isBraidedStyle(styleBlob),
+  });
+  const careCtx: CareContext = {
+    installType: input.installType ?? null,
+    styleIsBraided: isBraidedStyle(styleBlob),
+    heatStyled: (input.heatRequired ?? isHeatStyle(styleBlob)) === true,
+  };
+
+  const baseCategorySlugs = applyCareCategories(
+    pickCategoriesForStyle(input.styleName, input.styleDescription, input.translationProductsNeeded),
+    addedHairKind,
+    careCtx
   );
-  // Color categories prepended when the user opted in - "hair-dye" and
-  // "developer" are real categories.slug values in the catalog; "toner"
-  // is included for color-treated styles that often need toning after
-  // coloring. Prepended (not appended) so they appear first in the
-  // Hair Care Products section, which processes slugs in order.
   const colorSlugs: string[] = input.includesColor
     ? ["hair-dye", "developer", "toner"]
     : [];
@@ -1213,7 +1267,6 @@ export async function buildStyleShoppingList(input: {
     ? Array.from(new Set([...colorSlugs, ...baseCategorySlugs]))
     : baseCategorySlugs;
   const categorySlugs = prioritizeCategoriesForInstallType(slugsWithColor, input.installType ?? null);
-  const preference = input.hairAdditionPreference ?? null;
 
   const brandByCategory = await fetchBrandProducts(
     categorySlugs,
@@ -1230,7 +1283,7 @@ export async function buildStyleShoppingList(input: {
   );
   const remainingSlugs = categorySlugs.filter((slug) => !brandCoveredSlugs.has(slug));
 
-  const { items: hairCare, uncoveredSlugs } = await fetchScoredHairCareProducts(remainingSlugs, input.installType ?? null);
+  const { items: hairCare, uncoveredSlugs } = await fetchScoredHairCareProducts(remainingSlugs, input.installType ?? null, addedHairKind, careCtx);
 
   // Catalog lookup for tools + accessories - resolves in parallel with
   // the fake-hair fetch below; a missing "tool"/"accessory" category just
@@ -1251,24 +1304,8 @@ export async function buildStyleShoppingList(input: {
   // no_preference) shows the normal, hair-type-filtered list. Hard
   // guarantee: whenever shown, every style-category catalog has at
   // least one item per hair type, so this never comes back empty.
-  const hideForNaturalHairOnly = input.requiresFakeHair && preference === "natural_hair_only";
-  const showFakeHairSection = input.requiresFakeHair && !hideForNaturalHairOnly;
   const fakeHair = showFakeHairSection
     ? generateFakeHairList(input.fakeHairType, input.styleName, preference)
-    : [];
-
-  // Listed hair seller products take over the fake hair section when any
-  // match; otherwise the existing generic list stays, flagged as generic.
-  const fakeHairCatalogMatches = showFakeHairSection
-    ? await fetchFakeHairCatalogMatches({
-        styleName: input.styleName,
-        userId: input.userId ?? null,
-        matchId: input.matchId ?? null,
-        preference,
-        curlType: input.curlType ?? null,
-        hairColor: input.detectedColor ?? null,
-        hairLength: input.hairLength ?? null,
-      })
     : [];
 
   const lengthExtensionOptions = input.wantsLengthExtensions
@@ -1276,6 +1313,8 @@ export async function buildStyleShoppingList(input: {
     : [];
 
   return {
+    addedHairKind,
+    hairCareNote: careNote(addedHairKind),
     fakeHairCatalogMatches,
     fakeHairGenericSearchUrl: amazonSearch(`${input.styleName} hair extensions`),
     brandProducts,
@@ -1302,14 +1341,18 @@ export async function buildStyleShoppingList(input: {
       ? suggestNaturalHairAlternatives(input.styleName, input.styleDescription)
       : [],
     lengthExtensionOptions,
-    tools: buildTools(
-      input.curlType ?? null,
-      input.styleName,
-      input.styleDescription,
-      input.heatRequired,
-      input.requiresFakeHair,
-      input.translationToolsNeeded
-    ).map((t) => overlayCatalogTool(t, catalogToolMap)),
+    // Heat tools are dropped when the added hair is synthetic and would melt.
+    tools: toolsSafeForHair(
+      buildTools(
+        input.curlType ?? null,
+        input.styleName,
+        input.styleDescription,
+        input.heatRequired,
+        input.requiresFakeHair,
+        input.translationToolsNeeded
+      ).map((t) => overlayCatalogTool(t, catalogToolMap)),
+      addedHairKind
+    ),
     accessories: buildAccessories(input.accessoriesVisible).map((a) =>
       overlayCatalogAccessory(a, catalogToolMap)
     ),

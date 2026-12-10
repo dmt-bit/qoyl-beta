@@ -1,6 +1,9 @@
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { slugifyStyleName } from "@/lib/brandCatalogProducts";
 import type { HairAdditionPreference } from "@/lib/hairAdditionPreference";
+import type { InstallType } from "@/lib/installTypes";
+import { scoreHairFit, type HairFit, type HairMaterial } from "@/lib/hairFit";
+import { SAMPLE_BRAND, SAMPLE_HAIR, isWigInstall, sampleSuitsStyle } from "@/lib/sampleHair";
 
 // Server-only (service-role reads of fake_hair_products_live/color_compatibility,
 // which are shared with qoyl-business). Reached from the client shopping
@@ -15,6 +18,8 @@ export type FakeHairMatchInput = {
   hairColor: string | null;
   // Free text ("long", "shoulder length") used only to pick a pack count.
   hairLength: string | null;
+  /** How the look will be installed. Steers sample hair (wig vs braiding hair) and the fit reasons. */
+  installType?: InstallType | null;
   limit?: number;
 };
 
@@ -34,8 +39,16 @@ export type FakeHairMatch = {
   placement_type: "catalog_match" | "generic_amazon";
   color_matched: boolean;
   matched_color: string | null;
+  /** Ordering score kept for compatibility; fit_score is the 0 to 100 number shown to people. */
   score: number;
   shed_rating: number | null;
+  /** 0 to 100 fit for this person and style (see lib/hairFit.ts). */
+  fit_score: number;
+  fit_label: HairFit["label"];
+  /** Plain-language reasons this hair was picked, shown on the card. */
+  reasons: string[];
+  /** Built-in sample hair, not a real seller listing. Never charged, never counted as seller impressions. */
+  is_sample: boolean;
 };
 
 type ProductRow = {
@@ -93,9 +106,111 @@ function productUrl(row: ProductRow): string | null {
   return row.product_url ?? (row.amazon_asin ? `https://www.amazon.com/dp/${row.amazon_asin}` : null);
 }
 
-// Matching: style -> hair type -> scoring, then tier-aware ordering.
+// Real sellers first. Sample hair fills in only when no seller listing fits,
+// so partners are never pushed down by placeholders.
 export async function matchFakeHairProducts(input: FakeHairMatchInput): Promise<FakeHairMatch[]> {
   if (input.hairPreference === "natural_hair_only") return [];
+  let real: FakeHairMatch[] = [];
+  try {
+    real = await matchRealSellerHair(input);
+  } catch (e) {
+    console.error("[fakeHairMatcher] real seller match failed, using samples:", e);
+  }
+  if (real.length > 0) return real;
+  return matchSampleHair(input);
+}
+
+// How well each color code suits each hair color family, 0 to 100. Mirrors the
+// idea of the color_compatibility table for the sample catalog only.
+const SAMPLE_COLOR_FIT: Record<string, Record<string, number>> = {
+  black: { "1": 100, "1B": 95, "2": 55, "4": 30 },
+  dark_brown: { "2": 100, "1B": 80, "4": 85, "1": 45 },
+  brown: { "4": 100, "30": 80, "2": 75, "1B": 50 },
+  auburn: { "350": 100, "30": 75, "4": 55 },
+  red: { "350": 100, "30": 55 },
+  blonde: { "27": 100, "613": 90, "30": 50 },
+  gray: { "613": 40 },
+};
+
+// Pure: no database. Picks sample hair for the style and install, scored by the
+// same scorer as real listings. Returns [] when nothing sensible applies.
+export function matchSampleHair(input: FakeHairMatchInput): FakeHairMatch[] {
+  if (input.hairPreference === "natural_hair_only") return [];
+  const install = input.installType ?? null;
+  const family = hairColorFamily(input.hairColor);
+  const bucket = lengthBucket(input.hairLength);
+  const wigInstall = isWigInstall(install);
+  const wanted = input.hairPreference ? PREFERENCE_TO_MATERIAL[input.hairPreference] : undefined;
+
+  const out: FakeHairMatch[] = [];
+  for (const p of SAMPLE_HAIR) {
+    const suits = sampleSuitsStyle(p, input.styleName, install);
+    if (!suits.eligible) continue;
+    if (wanted && p.material !== wanted) continue;
+
+    let matchedColor: string | null = null;
+    let best = 0;
+    if (family) {
+      for (const c of p.colors) {
+        const q = SAMPLE_COLOR_FIT[family]?.[c] ?? 0;
+        if (q > best) {
+          best = q;
+          matchedColor = c;
+        }
+      }
+    }
+    const packs = p.packsByLength[bucket.key as keyof typeof p.packsByLength];
+    const fit = scoreHairFit(
+      {
+        styleExact: suits.exact,
+        styleWildcard: false,
+        material: p.material,
+        canHeatStyle: p.canHeatStyle,
+        blendsWithCurlTypes: p.blendsWithCurlTypes,
+        colorMatch: matchedColor ? { color: matchedColor, quality: best } : null,
+        packs,
+        shedRating: p.shedRating,
+        features: p.features,
+      },
+      {
+        styleName: input.styleName,
+        hairPreference: input.hairPreference,
+        curlType: input.curlType,
+        colorFamily: family,
+        lengthLabel: bucket.label,
+        isWigInstall: wigInstall,
+      }
+    );
+    out.push({
+      id: p.id,
+      brand_account_id: "sample",
+      brand_name: SAMPLE_BRAND,
+      product_name: p.name,
+      hair_type: p.material,
+      hair_preference: p.material,
+      price_per_pack_usd: p.pricePerPackUsd,
+      can_be_heat_styled: p.canHeatStyle,
+      product_url: "",
+      packs_recommended: packs,
+      packs_length_label: bucket.label,
+      is_featured: false,
+      placement_type: "catalog_match",
+      color_matched: matchedColor !== null,
+      matched_color: matchedColor,
+      score: fit.score,
+      shed_rating: p.shedRating,
+      fit_score: fit.score,
+      fit_label: fit.label,
+      reasons: fit.reasons,
+      is_sample: true,
+    });
+  }
+  out.sort((a, b) => b.fit_score - a.fit_score || (a.shed_rating ?? 99) - (b.shed_rating ?? 99) || a.id.localeCompare(b.id));
+  return out.slice(0, input.limit ?? 4);
+}
+
+// Matching: style -> hair type -> scoring, then tier-aware ordering.
+async function matchRealSellerHair(input: FakeHairMatchInput): Promise<FakeHairMatch[]> {
   const admin = getSupabaseAdmin();
 
   // 1. Style. compatible_styles are seller-entered (box_braids, ...), so
@@ -140,6 +255,8 @@ export async function matchFakeHairProducts(input: FakeHairMatchInput): Promise<
   }
 
   const bucket = lengthBucket(input.hairLength);
+  const exactStyleKeys = new Set([slug, norm(slug), norm(input.styleName)]);
+  const wigInstall = isWigInstall(input.installType ?? null);
 
   const scored: (FakeHairMatch & { _tierRank: number })[] = typed.map((r) => {
     let score = 0;
@@ -159,6 +276,28 @@ export async function matchFakeHairProducts(input: FakeHairMatchInput): Promise<
 
     const packs = r.packs_needed_by_length?.[bucket.key];
     const tier = r.fake_hair_brand_accounts!.tier;
+    const styles = (r.compatible_styles ?? []).map((x) => x.toLowerCase());
+    const fit = scoreHairFit(
+      {
+        styleExact: styles.some((x) => exactStyleKeys.has(x) || exactStyleKeys.has(norm(x))),
+        styleWildcard: styles.some((x) => x === "all-styles" || x === "all_styles"),
+        material: (r.hair_preference as HairMaterial | null) ?? null,
+        canHeatStyle: r.can_be_heat_styled === true,
+        blendsWithCurlTypes: r.blends_with_curl_types ?? [],
+        colorMatch: matchedColor ? { color: matchedColor, quality: best } : null,
+        packs: typeof packs === "number" ? packs : null,
+        shedRating: r.shed_rating,
+        features: [],
+      },
+      {
+        styleName: input.styleName,
+        hairPreference: input.hairPreference,
+        curlType: input.curlType,
+        colorFamily: family,
+        lengthLabel: bucket.label,
+        isWigInstall: wigInstall,
+      }
+    );
     return {
       id: r.id,
       brand_account_id: r.brand_id,
@@ -177,6 +316,10 @@ export async function matchFakeHairProducts(input: FakeHairMatchInput): Promise<
       matched_color: matchedColor,
       score,
       shed_rating: r.shed_rating,
+      fit_score: fit.score,
+      fit_label: fit.label,
+      reasons: fit.reasons,
+      is_sample: false,
       _tierRank: tier === "featured" ? 1 : 0,
     };
   });

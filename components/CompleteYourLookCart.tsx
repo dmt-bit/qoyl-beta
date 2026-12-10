@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { scoreTier, TIER_CLASSES } from "@/lib/compatibility";
 import type { CartItem } from "@/lib/styleCart";
-import { useAuth } from "@/lib/auth-context";
+import { isDemoMode } from "@/lib/demoMode";
+import { SAMPLE_HAIR_PURCHASABLE, isSampleItem } from "@/lib/sampleHair";
 
 const BADGE_CLASS = "font-mono text-[7px] border border-[#d0d0d0] px-1 text-dark/60";
 const SELLER_LABEL: Record<CartItem["seller_type"], string> = {
@@ -74,7 +75,23 @@ function CartRow({ item }: { item: CartItem }) {
       }`}
     >
       <div className="min-w-0 flex-1">
-        <p className="font-sans text-[13px] font-medium text-dark">{item.product_name}</p>
+        <p className="font-sans text-[13px] font-medium text-dark">
+          {isSampleItem(item) && (
+            <span className="mr-1.5 border border-dark/30 px-1 font-mono text-[8px] uppercase text-dark/60">sample</span>
+          )}
+          {item.product_name}
+        </p>
+        {item.product_type === "product" && item.material_care && (
+          <p className="mt-1 text-[11px] leading-snug text-green">{item.material_care}</p>
+        )}
+        {isFakeHair && (item.fit_reasons?.length ?? 0) > 0 && (
+          <p className="mt-1 text-[11px] leading-snug text-dark/60">
+            {item.fit_reasons!.slice(0, 3).join(" · ")}
+          </p>
+        )}
+        {isFakeHair && item.pack_note && (
+          <p className="mt-0.5 font-mono text-[10px] text-dark/70">{item.pack_note}</p>
+        )}
         <div className="mt-1 flex items-center gap-2">
           {item.compat_score != null && <CompatDot score={item.compat_score} />}
           {item.price_estimate != null && (
@@ -96,46 +113,21 @@ const GROUP_ORDER: { type: CartItem["product_type"]; label: string }[] = [
 
 export default function CompleteYourLookCart({ cartId, items }: { cartId: string; items: CartItem[] }) {
   const router = useRouter();
-  const { user } = useAuth();
   const [shareState, setShareState] = useState<"idle" | "copied">("idle");
-  const [addingToShelf, setAddingToShelf] = useState(false);
+  const [demo, setDemo] = useState(false);
+  useEffect(() => setDemo(isDemoMode()), []);
 
   const purchasable = items.filter((i) => i.product_type !== "tutorial");
+  const hasSample = items.some(isSampleItem);
+  const careNote = items.find((i) => i.product_type === "fake_hair")?.care_note ?? null;
   const total = items.reduce((sum, i) => sum + (i.price_estimate ?? 0) * i.quantity, 0);
   const hasKnownPrice = items.some((i) => i.price_estimate != null);
 
-  async function getEverything() {
+  // Straight to checkout with this look: hair packs, tools and quantities
+  // travel with the look itself, so nothing is copied onto the My Bathroom shelf.
+  function getEverything() {
     if (purchasable.length === 0) return;
-    if (!user?.id) {
-      router.push("/auth");
-      return;
-    }
-    // POST each item to /api/shelf (persistent server-side shelf), then checkout.
-    // Qoyl fulfills the order — the customer never sees an external retailer.
-    setAddingToShelf(true);
-    try {
-      await Promise.all(
-        purchasable.map((item) =>
-          fetch("/api/shelf", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              user_id: user.id,
-              catalog_product_id: item.product_id ?? item.product_name,
-              product_name: item.product_name,
-              image_url: item.image_url ?? null,
-              price_usd: item.price_estimate ?? null,
-              compat_score: item.compat_score ?? null,
-              secondary_category_labels: item.secondary_category_labels ?? [],
-            }),
-          })
-        )
-      );
-    } catch {
-      // Non-fatal: proceed to checkout anyway
-    }
-    setAddingToShelf(false);
-    router.push("/store/checkout");
+    router.push(`/store/checkout?look=${cartId}${demo ? "&demo=1" : ""}`);
   }
 
   async function shareThisLook() {
@@ -166,6 +158,9 @@ export default function CompleteYourLookCart({ cartId, items }: { cartId: string
           return (
             <div key={type}>
               <p className="font-mono text-[9px] uppercase tracking-wide text-muted">{label}</p>
+              {type === "product" && careNote && (
+                <p className="mt-1 text-[11px] leading-snug text-dark/60">{careNote}</p>
+              )}
               <div className="mt-2 space-y-2">
                 {groupItems.map((item, i) => (
                   <CartRow key={`${type}-${i}`} item={item} />
@@ -181,16 +176,24 @@ export default function CompleteYourLookCart({ cartId, items }: { cartId: string
           {hasKnownPrice ? `$${total.toFixed(2)}` : "—"}{" "}
           <span className="text-dark/40">estimated total · prices may vary</span>
         </p>
+        {hasSample && (
+          <p className="mt-1 text-[11px] leading-snug text-dark/50">
+            {demo
+              ? "Demo: sample hair is included so you can see the full look and checkout. Nothing is charged."
+              : SAMPLE_HAIR_PURCHASABLE
+                ? "Includes sample hair."
+                : "Sample hair shows what your look needs. It is not charged yet, so checkout covers your products and tools."}
+          </p>
+        )}
       </div>
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row">
         <button
           type="button"
           onClick={getEverything}
-          disabled={addingToShelf}
-          className="flex-1 bg-dark py-3.5 text-center font-mono text-[12px] lowercase text-white transition-colors hover:bg-bronze2 disabled:opacity-60"
+          className="flex-1 bg-dark py-3.5 text-center font-mono text-[12px] lowercase text-white transition-colors hover:bg-bronze2"
         >
-          {addingToShelf ? "adding to shelf…" : "checkout with Qoyl →"}
+          {demo ? "place a demo order →" : "checkout with Qoyl →"}
         </button>
         <button
           type="button"

@@ -10,6 +10,7 @@
     "score:check": "npx --yes tsx scripts/score-regression.ts",
     "price:check": "npx --yes tsx scripts/price-check.ts",
     "shelf:check": "npx --yes tsx scripts/shelf-check.ts",
+    "hair:check": "npx --yes tsx scripts/hair-check.ts",
     "price:backfill": "npx --yes tsx scripts/price-backfill.ts"
   },
   "dependencies": {

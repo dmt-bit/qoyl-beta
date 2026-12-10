@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
+import { rankPosts } from "@/lib/tutorialRanking";
+import { INSTALL_TYPE_OPTIONS, type InstallType } from "@/lib/installTypes";
+import type { HairAdditionPreference } from "@/lib/hairAdditionPreference";
 
 // posts' RLS policy ("Allow anon select", supabase/create_posts.sql)
 // only grants the anon role read access, not authenticated - so a
@@ -26,14 +29,20 @@ export async function GET(request: Request) {
     return NextResponse.json({ posts: [] });
   }
 
-  const styleWords = styleName.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
-  const matching = (data ?? []).filter((p) => {
-    const matchesHairType =
-      hairTypeFamily && (p.hair_type === hairTypeFamily || p.hair_type === "all");
-    const haystack = `${p.title} ${p.category}`.toLowerCase();
-    const matchesStyle = styleWords.some((w) => haystack.includes(w));
-    return matchesHairType || matchesStyle;
-  });
+  // Rank by the style, the install and the hair being added, rather than
+  // accepting any post that shares one word with the style name.
+  const installParam = searchParams.get("install_type");
+  const installType = INSTALL_TYPE_OPTIONS.some((o) => o.value === installParam) ? (installParam as InstallType) : null;
+  const matching = rankPosts(
+    data ?? [],
+    {
+      styleName,
+      installType,
+      curlType: searchParams.get("curl_type"),
+      hairPreference: searchParams.get("hair_preference") as HairAdditionPreference | null,
+    },
+    hairTypeFamily
+  );
 
   return NextResponse.json({ posts: matching });
 }

@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { buildTutorialQuery, rankVideos } from "@/lib/tutorialRanking";
+import { INSTALL_TYPE_OPTIONS, type InstallType } from "@/lib/installTypes";
+import type { HairAdditionPreference } from "@/lib/hairAdditionPreference";
 
 export type YouTubeVideoResult = {
   videoId: string;
@@ -29,6 +32,9 @@ export async function GET(request: Request) {
   // straight fine hair curling iron") rather than the generic
   // style+curlType template below.
   const queryOverride = searchParams.get("query_override");
+  const installParam = searchParams.get("install_type");
+  const installType = INSTALL_TYPE_OPTIONS.some((o) => o.value === installParam) ? (installParam as InstallType) : null;
+  const hairPreference = searchParams.get("hair_preference") as HairAdditionPreference | null;
 
   let query: string;
   if (mode === "color") {
@@ -48,14 +54,16 @@ export async function GET(request: Request) {
         { status: 400 }
       );
     }
-    query = [styleName, "tutorial", curlType, "hair"].filter(Boolean).join(" ");
+    // Style first, then what changes the technique (wig, sew-in, clip-ins...)
+    // and the kind of hair being added.
+    query = buildTutorialQuery({ styleName, installType, curlType, hairPreference });
   }
 
   const url = new URL("https://www.googleapis.com/youtube/v3/search");
   url.searchParams.set("part", "snippet");
   url.searchParams.set("q", query);
   url.searchParams.set("type", "video");
-  url.searchParams.set("maxResults", "6");
+  url.searchParams.set("maxResults", styleName && mode !== "color" ? "12" : "6");
   url.searchParams.set("key", process.env.YOUTUBE_API_KEY);
 
   try {
@@ -84,7 +92,13 @@ export async function GET(request: Request) {
       }));
 
     console.log("[style-match/youtube] found videos:", videos.length);
-    return NextResponse.json({ videos });
+    // Put the video that fits this style and install first. Color searches
+    // are left in YouTube's own order.
+    if (mode !== "color" && styleName) {
+      const ranked = rankVideos(videos, { styleName, installType, curlType, hairPreference });
+      return NextResponse.json({ videos: ranked });
+    }
+    return NextResponse.json({ videos: videos.slice(0, 6) });
   } catch (err) {
     console.error("[style-match/youtube] Failed to reach YouTube API:", err);
     return NextResponse.json({ videos: [] });

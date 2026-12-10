@@ -19,11 +19,13 @@ type Body = {
   tutorial?: YouTubeVideoSummary | null;
   install_type?: InstallType | null;
   requires_fake_hair?: boolean;
+  // Demo walkthrough: the look is real enough to check out but excluded from demand numbers.
+  demo?: boolean;
 };
 
 export async function POST(request: Request) {
   const body: Body = await request.json();
-  const { match_id, user_id, shopping_list, tutorial, install_type, requires_fake_hair } = body;
+  const { match_id, user_id, shopping_list, tutorial, install_type, requires_fake_hair, demo } = body;
 
   if (!match_id || !shopping_list) {
     return NextResponse.json({ error: "match_id and shopping_list are required." }, { status: 400 });
@@ -51,6 +53,7 @@ export async function POST(request: Request) {
     installType: install_type ?? null,
     requiresFakeHair: Boolean(requires_fake_hair),
     priceByProductId,
+    demo: demo === true,
   });
 
   const { data, error } = await admin

@@ -26,9 +26,9 @@ import { installOptionsFor, installTypeLabel, type InstallType } from "@/lib/ins
 import {
   resolveRequiresFakeHair,
   tutorialSearchFallbackUrl,
-  tutorialSearchQuery,
 } from "@/lib/installTypeContent";
 import type { CartItem } from "@/lib/styleCart";
+import { isDemoMode } from "@/lib/demoMode";
 import CompleteYourLookCart from "@/components/CompleteYourLookCart";
 import VisualBrowseStrip, { BrowseImageModal } from "@/components/VisualBrowseStrip";
 
@@ -1119,21 +1119,30 @@ function StyleMatchContent() {
       setTutorialsLoading(true);
       try {
         const family = curlFamily(curlType);
+        const tutorialHairPreference: HairAdditionPreference | null =
+          deepMatchHairPreference ??
+          (hairProfile?.hair_addition_preference as HairAdditionPreference | null) ??
+          null;
         const postsParams = new URLSearchParams({ style_name: detected!.style_name });
         if (family) postsParams.set("hair_type_family", family);
+        if (curlType) postsParams.set("curl_type", curlType);
+        if (selectedInstallType) postsParams.set("install_type", selectedInstallType);
+        if (tutorialHairPreference) postsParams.set("hair_preference", tutorialHairPreference);
 
         const ytParams = new URLSearchParams({
           style_name: detected!.style_name,
           curl_type: curlType,
         });
+        // The server builds the search from the style, the install and the kind
+        // of hair (lib/tutorialRanking.ts) and ranks what comes back.
+        if (selectedInstallType) ytParams.set("install_type", selectedInstallType);
+        if (tutorialHairPreference) ytParams.set("hair_preference", tutorialHairPreference);
         // Bug fix: the user's install-type pick now drives the tutorial
         // search (lib/installTypeContent.ts) ahead of the style's own
         // style_translations override, which itself used to be the only
         // thing that could ever beat the generic style-name search -
         // selectedInstallType never reached this query at all before.
-        if (selectedInstallType) {
-          ytParams.set("query_override", tutorialSearchQuery(selectedInstallType, curlType));
-        } else if (translation?.youtube_search_override) {
+        if (!selectedInstallType && translation?.youtube_search_override) {
           ytParams.set("query_override", translation.youtube_search_override);
         }
 
@@ -1281,6 +1290,8 @@ function StyleMatchContent() {
   useEffect(() => {
     if (cartBuiltRef.current || !shoppingList || !matchId) return;
     if (detected?.requires_fake_hair && !selectedInstallType) return;
+    // Wait for tutorials so the look carries the best-ranked video.
+    if (tutorialsLoading) return;
 
     cartBuiltRef.current = true;
     fetch("/api/style-cart", {
@@ -1293,6 +1304,7 @@ function StyleMatchContent() {
         tutorial: youtubeVideos[0] ?? null,
         install_type: selectedInstallType,
         requires_fake_hair: resolveRequiresFakeHair(detected?.requires_fake_hair ?? false, selectedInstallType),
+        demo: isDemoMode(),
       }),
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -1302,7 +1314,7 @@ function StyleMatchContent() {
         setCartItems(data.items ?? []);
       })
       .catch((err) => console.error("[style-match] cart assembly failed:", err));
-  }, [shoppingList, matchId, detected, selectedInstallType, user, youtubeVideos]);
+  }, [shoppingList, matchId, detected, selectedInstallType, user, youtubeVideos, tutorialsLoading]);
 
   async function handleComplete() {
     if (!user || !detected || !matchId || completedRef.current) return;
@@ -2484,26 +2496,42 @@ function StyleMatchContent() {
                 ) : (shoppingList?.fakeHairCatalogMatches?.length ?? 0) > 0 ? (
                   (() => {
                     const match = shoppingList!.fakeHairCatalogMatches[0];
-                    return (
+                    const body = (
+                      <>
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold">
+                            {match.is_sample && (
+                              <span className="mr-2 rounded-full border border-white/40 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-white/70">
+                                Sample
+                              </span>
+                            )}
+                            {match.brand_name} - {match.product_name}
+                          </span>
+                          <span className="mt-0.5 block text-xs text-white/60">
+                            {(match.reasons?.length ?? 0) > 0
+                              ? match.reasons.slice(0, 3).join(" · ")
+                              : [match.hair_type, match.matched_color, match.packs_length_label]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                          </span>
+                        </span>
+                        <span className="shrink-0 rounded-full bg-green/20 px-2.5 py-1 text-xs font-semibold text-green">
+                          {match.fit_score ?? match.score}% fit
+                        </span>
+                      </>
+                    );
+                    return match.is_sample ? (
+                      <div className="mt-3 flex items-center justify-between gap-3 border border-white/30 bg-white/5 p-3">
+                        {body}
+                      </div>
+                    ) : (
                       <a
                         href={match.click_path}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="mt-3 flex items-center justify-between gap-3 border border-white/30 bg-white/5 p-3 transition-colors hover:border-white/60"
                       >
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold">
-                            {match.brand_name} — {match.product_name}
-                          </span>
-                          <span className="mt-0.5 block text-xs text-white/60">
-                            {[match.hair_type, match.matched_color, match.packs_length_label]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </span>
-                        </span>
-                        <span className="shrink-0 rounded-full bg-green/20 px-2.5 py-1 text-xs font-semibold text-green">
-                          {match.score}
-                        </span>
+                        {body}
                       </a>
                     );
                   })()
@@ -2776,35 +2804,47 @@ function StyleMatchContent() {
                             <li key={item.id} className="border border-bronze/30 px-4 py-3">
                               <div className="flex items-start justify-between gap-2">
                                 <p className="font-serif text-base text-dark">{item.brand_name}</p>
-                                {item.is_featured && (
-                                  <span className="rounded-full border border-bronze/40 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-bronze2">
-                                    Featured
+                                <div className="flex items-center gap-1.5">
+                                  {item.is_sample && (
+                                    <span className="rounded-full border border-dark/30 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-dark/60">
+                                      Sample
+                                    </span>
+                                  )}
+                                  {item.is_featured && (
+                                    <span className="rounded-full border border-bronze/40 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-bronze2">
+                                      Featured
+                                    </span>
+                                  )}
+                                  <span className="rounded-full bg-green/15 px-2 py-0.5 text-[11px] font-semibold text-green">
+                                    {item.fit_score}% fit
                                   </span>
-                                )}
+                                </div>
                               </div>
                               <p className="mt-1 text-sm text-dark">{item.product_name}</p>
-                              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-dark/60">
-                                {item.color_matched && (
-                                  <span className="text-green">
-                                    Color matched to your hair{item.matched_color ? ` (${item.matched_color})` : ""}
-                                  </span>
-                                )}
-                                {item.packs_recommended !== null && (
-                                  <span>
-                                    {item.packs_recommended} pack{item.packs_recommended === 1 ? "" : "s"} for{" "}
-                                    {item.packs_length_label}
-                                  </span>
-                                )}
-                                {item.price_per_pack_usd !== null && <span>${item.price_per_pack_usd} per pack</span>}
-                              </div>
-                              <a
-                                href={item.click_path}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="mt-2 inline-block text-xs text-bronze2 underline"
-                              >
-                                Shop →
-                              </a>
+                              {(item.reasons?.length ?? 0) > 0 && (
+                                <ul className="mt-2 space-y-0.5 text-xs text-dark/70">
+                                  {item.reasons.map((r) => (
+                                    <li key={r}>+ {r}</li>
+                                  ))}
+                                </ul>
+                              )}
+                              {item.price_per_pack_usd !== null && (
+                                <p className="mt-2 text-xs text-dark/50">${item.price_per_pack_usd} per pack</p>
+                              )}
+                              {item.is_sample ? (
+                                <p className="mt-2 text-xs text-dark/50">
+                                  Sample hair so you can see your whole look. Real seller listings replace these as they join.
+                                </p>
+                              ) : (
+                                <a
+                                  href={item.click_path}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-2 inline-block text-xs text-bronze2 underline"
+                                >
+                                  Shop →
+                                </a>
+                              )}
                             </li>
                           ))}
                         </ul>
@@ -2990,6 +3030,9 @@ function StyleMatchContent() {
 
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-widest text-bronze">Hair Care Products</p>
+                      {shoppingList.hairCareNote && (
+                        <p className="mt-2 text-xs leading-snug text-dark/70">{shoppingList.hairCareNote}</p>
+                      )}
                       <ul className="mt-3 space-y-2">
                         {shoppingList.hairCare.map((item) => (
                           <li key={item.catalogProductId} className="border border-bronze/30 px-4 py-3">
@@ -3010,6 +3053,9 @@ function StyleMatchContent() {
                                 <p className="text-xs text-dark/50">
                                   {item.brand} · {item.categoryLabel}
                                 </p>
+                                {item.hairCareReason && (
+                                  <p className="mt-0.5 text-xs text-green">{item.hairCareReason}</p>
+                                )}
                                 {addedProductIds.has(item.catalogProductId) ? (
                                   <span className="mt-2 inline-flex items-center gap-1 text-xs text-bronze font-medium">
                                     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6l3 3 5-5"/></svg>

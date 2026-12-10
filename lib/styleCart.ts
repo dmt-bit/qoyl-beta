@@ -65,6 +65,27 @@ export type CartItem = {
   // backfilled, the UI should prefer it over tutorial_url.
   tutorial_url?: string;
   internal_video_id?: string | null;
+  // Fake hair only. Sample hair is Qoyl's built-in placeholder (no seller yet):
+  // it shows in the look and the demo, but is never charged for.
+  is_sample?: boolean;
+  brand_name?: string;
+  // Why this hair fits this person ("Made for knotless braids", ...), and the
+  // 0 to 100 fit shown as a badge. Pack count wording like "7 packs for waist length".
+  fit_reasons?: string[];
+  fit_score?: number;
+  fit_label?: string;
+  pack_note?: string | null;
+  // Products: why this pick suits the ADDED hair ("Light, scalp-friendly care for
+  // synthetic hair"). Fake hair item: how the product picks were adjusted for it.
+  material_care?: string | null;
+  care_note?: string | null;
+  // Fake hair demand fields, read by the seller demand report.
+  hair_material?: string | null;
+  length_label?: string | null;
+  matched_color?: string | null;
+  // Set on every item of a look made in demo mode, so the demand report
+  // never counts walkthroughs as real demand.
+  demo?: boolean;
 };
 
 const MAX_PRODUCTS = 5;
@@ -91,7 +112,8 @@ function buildFakeHairItem(shoppingList: StyleShoppingList): CartItem | null {
       // checkout to route this through (see the module comment above
       // and this PR's write-up) - it's still an external redirect,
       // just a tracked one.
-      seller_url: catalogMatch.click_path,
+      // Sample hair has no seller page, so no link.
+      seller_url: catalogMatch.is_sample ? "/store/checkout" : catalogMatch.click_path,
       // qoyl_seller items don't carry a separate affiliate link - the
       // "affiliate_url" field is specific to the amazon seller_type
       // (see buildProductItems below). Left null here rather than
@@ -99,9 +121,21 @@ function buildFakeHairItem(shoppingList: StyleShoppingList): CartItem | null {
       // different for this seller_type.
       affiliate_url: null,
       price_estimate: catalogMatch.price_per_pack_usd,
-      compat_score: Math.round(catalogMatch.score),
+      compat_score: Math.round(catalogMatch.fit_score ?? catalogMatch.score),
       quantity: catalogMatch.packs_recommended ?? 1,
       status: "pending",
+      is_sample: catalogMatch.is_sample === true,
+      brand_name: catalogMatch.brand_name,
+      fit_reasons: catalogMatch.reasons ?? [],
+      fit_score: catalogMatch.fit_score,
+      fit_label: catalogMatch.fit_label,
+      hair_material: catalogMatch.hair_preference ?? catalogMatch.hair_type ?? null,
+      length_label: catalogMatch.packs_length_label ?? null,
+      matched_color: catalogMatch.matched_color ?? null,
+      pack_note:
+        catalogMatch.packs_recommended != null && catalogMatch.packs_length_label
+          ? `${catalogMatch.packs_recommended} ${catalogMatch.packs_recommended === 1 ? "pack" : "packs"} for ${catalogMatch.packs_length_label}`
+          : null,
     };
   }
 
@@ -135,11 +169,25 @@ function buildFakeHairItem(shoppingList: StyleShoppingList): CartItem | null {
 // in the shopping list UI, and this cart's "amazon" lane specifically
 // needs a product name to build a search link from, which
 // BrandCatalogItem doesn't guarantee matches what's sold on Amazon.
+// At least this many picks chosen for the added hair's material stay in the
+// cart even when generic products score higher, so synthetic hair always
+// comes with its own care.
+const MIN_CARE_PICKS = 2;
+
+export function selectCartProducts<T extends { score: number; hairCareReason?: string | null }>(hairCare: T[]): T[] {
+  const sorted = hairCare.slice().sort((a, b) => b.score - a.score);
+  const top = sorted.slice(0, MAX_PRODUCTS);
+  const care = sorted.filter((i) => Boolean(i.hairCareReason));
+  const missing = care.filter((i) => !top.includes(i)).slice(0, Math.max(0, MIN_CARE_PICKS - top.filter((i) => i.hairCareReason).length));
+  if (missing.length === 0) return top;
+  // Swap the lowest-scoring non-care picks out for the missing care picks.
+  const keep = top.filter((i) => Boolean(i.hairCareReason));
+  const others = top.filter((i) => !i.hairCareReason).slice(0, MAX_PRODUCTS - keep.length - missing.length);
+  return [...keep, ...missing, ...others].sort((a, b) => b.score - a.score);
+}
+
 function buildProductItems(shoppingList: StyleShoppingList, priceByProductId: Map<string, number>): CartItem[] {
-  return shoppingList.hairCare
-    .slice()
-    .sort((a, b) => b.score - a.score)
-    .slice(0, MAX_PRODUCTS)
+  return selectCartProducts(shoppingList.hairCare)
     .map((item) => {
       return {
         product_id: item.catalogProductId,
@@ -153,6 +201,7 @@ function buildProductItems(shoppingList: StyleShoppingList, priceByProductId: Ma
         compat_score: item.score,
         quantity: 1,
         status: "pending",
+        material_care: item.hairCareReason ?? null,
         image_url: item.image_url ?? null,
         secondary_category_labels: item.secondary_category_labels.length > 0
           ? item.secondary_category_labels
@@ -221,12 +270,20 @@ export function buildCartItems(input: {
   installType: InstallType | null;
   requiresFakeHair: boolean;
   priceByProductId?: Map<string, number>;
+  demo?: boolean;
 }): CartItem[] {
   const items: CartItem[] = [];
 
   if (input.requiresFakeHair) {
     const fakeHair = buildFakeHairItem(input.shoppingList);
-    if (fakeHair) items.push(fakeHair);
+    if (fakeHair) {
+      fakeHair.care_note = input.shoppingList.hairCareNote ?? null;
+      // Generic fallback hair has no matched material; record the resolved one.
+      if (!fakeHair.hair_material && input.shoppingList.addedHairKind) {
+        fakeHair.hair_material = input.shoppingList.addedHairKind;
+      }
+      items.push(fakeHair);
+    }
   }
 
   items.push(...buildProductItems(input.shoppingList, input.priceByProductId ?? new Map()));
@@ -235,7 +292,7 @@ export function buildCartItems(input: {
   const tutorial = buildTutorialItem(input.tutorial);
   if (tutorial) items.push(tutorial);
 
-  return items;
+  return input.demo ? items.map((i) => ({ ...i, demo: true })) : items;
 }
 
 export function cartEstimatedTotal(items: CartItem[]): number {

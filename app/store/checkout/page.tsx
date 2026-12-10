@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useAuth } from "@/lib/auth-context";
 import type { CartItem } from "@/lib/styleCart";
+import { isDemoMode, saveDemoOrder } from "@/lib/demoMode";
+import { SAMPLE_HAIR_PURCHASABLE, isSampleItem } from "@/lib/sampleHair";
 
 // ─── Shipping form state ───────────────────────────────────────────────────
 type ShippingForm = {
@@ -28,8 +30,21 @@ function fmtPrice(n: number) {
 
 // ─── Component ────────────────────────────────────────────────────────────
 export default function StoreCheckoutPage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const router   = useRouter();
+
+  // Two ways in. Shelf mode (My Bathroom "Shop all"): items come from the
+  // person's shelf. Look mode (?look=<style cart id>, from Style Match): items
+  // come straight from that look, so hair packs, tools and quantities arrive
+  // exactly as shown, and nothing is written to the shelf.
+  const [lookId, setLookId] = useState<string | null>(null);
+  const [demo, setDemo]     = useState(false);
+  const [modeReady, setModeReady] = useState(false);
+  useEffect(() => {
+    setLookId(new URLSearchParams(window.location.search).get("look"));
+    setDemo(isDemoMode());
+    setModeReady(true);
+  }, []);
 
   // Items come from /api/shelf — the persistent server-side shelf.
   // Each item already has quantity baked in.
@@ -41,38 +56,48 @@ export default function StoreCheckoutPage() {
   const [form, setForm]             = useState<ShippingForm>(EMPTY_FORM);
   const [formErrors, setFormErrors] = useState<Partial<ShippingForm>>({});
 
-  // Load shelf items from /api/shelf (the single source of truth)
+  // Load the items: from the look when one is linked, otherwise from the shelf.
   useEffect(() => {
-    if (!user?.id) {
+    if (!modeReady || authLoading) return;
+    if (!lookId && !user?.id) {
       setLoading(false);
       return;
     }
 
-    async function loadShelf() {
+    async function load() {
       try {
-        const r = await fetch(`/api/shelf?user_id=${user!.id}`);
-        const json = await r.json();
-        const shelfItems: CartItem[] = (json.items ?? []).map((i: CartItem) => ({
-          ...i,
-          quantity: i.quantity ?? 1,
-        }));
+        let loaded: CartItem[] = [];
+        let id = "";
+        if (lookId) {
+          const r = await fetch(`/api/style-cart/${lookId}`);
+          const json = await r.json();
+          loaded = ((json.cart?.items ?? []) as CartItem[])
+            .filter((i) => i.product_type !== "tutorial")
+            .map((i) => ({ ...i, quantity: i.quantity ?? 1 }));
+          id = lookId;
+        } else {
+          const r = await fetch(`/api/shelf?user_id=${user!.id}`);
+          const json = await r.json();
+          loaded = (json.items ?? []).map((i: CartItem) => ({ ...i, quantity: i.quantity ?? 1 }));
+          id = json.cart_id ?? "";
+        }
 
         // Kick off price hydration for items missing price_estimate
-        const needsPricing = shelfItems.some((i) => i.price_estimate == null || i.price_estimate === 0);
-        let hydrated = shelfItems;
+        const needsPricing = loaded.some((i) => i.price_estimate == null || i.price_estimate === 0);
+        let hydrated = loaded;
 
         if (needsPricing) {
           try {
             const res = await fetch("/api/store/price-items", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ items: shelfItems }),
+              body: JSON.stringify({ items: loaded }),
             });
             if (res.ok) {
               const { prices } = await res.json() as {
                 prices: { product_id: string | null; product_name: string; price: number | null; estimated?: boolean }[];
               };
-              hydrated = shelfItems.map((item) => {
+              hydrated = loaded.map((item) => {
                 if (item.price_estimate != null && item.price_estimate > 0) return item;
                 const resolved = prices.find(
                   (p) => p.product_id
@@ -91,18 +116,22 @@ export default function StoreCheckoutPage() {
         }
 
         setItems(hydrated);
-        setCartId(json.cart_id ?? "");
+        setCartId(id);
       } catch {
         setItems([]);
       }
       setLoading(false);
     }
 
-    loadShelf();
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    load();
+  }, [user?.id, lookId, modeReady, authLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Derived totals
-  const subtotal    = items.reduce((s, i) => s + (i.price_estimate ?? 0) * (i.quantity ?? 1), 0);
+  // Sample hair is listed but not charged (outside demo mode, where the whole
+  // order is pretend and everything counts so the walkthrough adds up).
+  const charged     = (i: CartItem) => demo || SAMPLE_HAIR_PURCHASABLE || !isSampleItem(i);
+  const hasSample   = items.some(isSampleItem);
+  const subtotal    = items.reduce((s, i) => s + (charged(i) ? (i.price_estimate ?? 0) * (i.quantity ?? 1) : 0), 0);
   const serviceFee  = subtotal * 0.1;
   const total       = subtotal + serviceFee;
 
@@ -124,8 +153,8 @@ export default function StoreCheckoutPage() {
     setItems((prev) => prev.filter((i) =>
       productId ? i.product_id !== productId : i.product_name !== productName
     ));
-    // Persist via /api/shelf DELETE (best-effort)
-    if (user?.id) {
+    // Persist via /api/shelf DELETE (best-effort). Look mode never touches the shelf.
+    if (user?.id && !lookId) {
       try {
         await fetch("/api/shelf", {
           method: "DELETE",
@@ -144,7 +173,7 @@ export default function StoreCheckoutPage() {
       const matches = productId ? i.product_id === productId : i.product_name === productName;
       return matches ? { ...i, quantity: qty } : i;
     }));
-    if (user?.id) {
+    if (user?.id && !lookId) {
       try {
         await fetch("/api/shelf", {
           method: "PATCH",
@@ -160,8 +189,27 @@ export default function StoreCheckoutPage() {
   // ── Submit → /api/store/checkout ─────────────────────────────────────────
   async function handlePlaceOrder() {
     if (!validate()) return;
+    if (demo) {
+      // Demo order: no Stripe, no order row, no charge. Only a summary for the
+      // confirmation page, kept in this tab.
+      saveDemoOrder({
+        items: items.map((i) => ({
+          name: i.product_name,
+          quantity: i.quantity ?? 1,
+          price: i.price_estimate ?? null,
+          is_sample: isSampleItem(i),
+          type: i.product_type,
+        })),
+        subtotal,
+        fee: serviceFee,
+        total,
+        placed_at: new Date().toISOString(),
+      });
+      router.push("/store/order-confirmed?demo=1");
+      return;
+    }
     if (!user?.id || !user?.email) {
-      setError("Please sign in to place an order.");
+      router.push(`/auth?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       return;
     }
     setSubmitting(true);
@@ -237,7 +285,7 @@ export default function StoreCheckoutPage() {
   }
 
   // ── Loading / empty / error states ───────────────────────────────────────
-  if (!user) {
+  if (!user && !lookId && !demo && !authLoading && modeReady) {
     return (
       <PageShell>
         <EmptyState
@@ -249,7 +297,7 @@ export default function StoreCheckoutPage() {
     );
   }
 
-  if (loading) {
+  if (loading || !modeReady || authLoading) {
     return (
       <PageShell>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 300 }}>
@@ -265,9 +313,9 @@ export default function StoreCheckoutPage() {
     return (
       <PageShell>
         <EmptyState
-          title="Your shelf is empty"
-          body="Add products to your shelf first, then come back here to check out."
-          action={{ label: "Browse the catalog", href: "/store" }}
+          title={lookId ? "This look has no items" : "Your shelf is empty"}
+          body={lookId ? "Go back to Style Match and rebuild your look to check out." : "Add products to your shelf first, then come back here to check out."}
+          action={lookId ? { label: "Back to Style Match", href: "/style-match" } : { label: "Browse the catalog", href: "/store" }}
         />
       </PageShell>
     );
@@ -308,6 +356,16 @@ export default function StoreCheckoutPage() {
 
       <div style={{ maxWidth: 860, margin: "0 auto", padding: "0 16px 100px" }}>
 
+        {demo && (
+          <div style={{ margin: "16px 0 0", padding: "10px 14px", borderRadius: 10, background: "#1A1510",
+            color: "#F9F5F0", fontSize: 12, lineHeight: 1.5 }}>
+            <strong style={{ letterSpacing: "0.08em", textTransform: "uppercase", fontSize: 10, color: "#C8A86A" }}>Demo order</strong>
+            <span style={{ marginLeft: 8 }}>
+              A walkthrough of the Qoyl checkout. Nothing here is a real sale and no card is charged.
+            </span>
+          </div>
+        )}
+
         {/* Header */}
         <div style={{ padding: "24px 0 20px" }}>
           <button onClick={() => router.back()} style={{ background: "none", border: "none",
@@ -338,8 +396,9 @@ export default function StoreCheckoutPage() {
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {items.map((item) => (
                   <ItemRow
-                    key={item.product_id ?? item.product_name}
+                    key={`${item.product_type}-${item.product_id ?? item.product_name}`}
                     item={item}
+                    demo={demo}
                     onRemove={() => removeItem(item.product_id, item.product_name)}
                     onQtyChange={(qty) => {
                       if (qty < 1) removeItem(item.product_id, item.product_name);
@@ -385,6 +444,12 @@ export default function StoreCheckoutPage() {
                 <SummaryRow label="Total" value={fmtPrice(total)} bold />
               </div>
 
+              {hasSample && !demo && !SAMPLE_HAIR_PURCHASABLE && (
+                <p style={{ margin: "12px 0 0", fontSize: 11, color: "#7A6E65", lineHeight: 1.5 }}>
+                  Sample hair shows what your full look needs. It is not charged yet, so the total covers your products and tools only.
+                </p>
+              )}
+
               {error && (
                 <div style={{ marginTop: 12, padding: "10px 14px", background: "#FEF2F2",
                   border: "1px solid #FECACA", borderRadius: 8, fontSize: 13, color: "#C0392B" }}>
@@ -419,7 +484,13 @@ export default function StoreCheckoutPage() {
                   <div style={{ width: 16, height: 16, border: "2px solid #A09888",
                     borderTopColor: "#1A1510", borderRadius: "50%", animation: "spin 0.9s linear infinite" }} />
                 )}
-                {submitting ? "Redirecting to payment..." : "Continue to payment →"}
+                {submitting
+                  ? "Redirecting to payment..."
+                  : demo
+                    ? "Place demo order →"
+                    : !user
+                      ? "Sign in to pay →"
+                      : "Continue to payment →"}
               </button>
 
               <div style={{ marginTop: 12, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
@@ -427,7 +498,7 @@ export default function StoreCheckoutPage() {
                   <path d="M7 1L8.6 4.5H12L9.3 6.8L10.6 10.5L7 8.2L3.4 10.5L4.7 6.8L2 4.5H5.4L7 1Z"
                     fill="none" stroke="#C8A86A" strokeWidth="1.2" strokeLinejoin="round"/>
                 </svg>
-                <span style={{ fontSize: 11, color: "#9A8E82" }}>Secured by Stripe · We shop for you</span>
+                <span style={{ fontSize: 11, color: "#9A8E82" }}>{demo ? "Demo only · no payment taken" : "Secured by Stripe · We shop for you"}</span>
               </div>
             </div>
           </div>
@@ -448,12 +519,15 @@ function PageShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ItemRow({ item, onRemove, onQtyChange }: {
+function ItemRow({ item, demo, onRemove, onQtyChange }: {
   item: CartItem;
+  demo: boolean;
   onRemove: () => void;
   onQtyChange: (qty: number) => void;
 }) {
   const quantity = item.quantity ?? 1;
+  const sample = isSampleItem(item);
+  const notCharged = sample && !demo && !SAMPLE_HAIR_PURCHASABLE;
   return (
     <div style={{ display: "flex", gap: 12, alignItems: "center",
       background: "white", borderRadius: 12, padding: "12px 14px",
@@ -476,6 +550,15 @@ function ItemRow({ item, onRemove, onQtyChange }: {
           WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
           {item.product_name}
         </p>
+        {sample && (
+          <p style={{ margin: "2px 0 0", fontSize: 11, color: "#A8863A" }}>
+            Sample hair{item.pack_note ? ` · ${item.pack_note}` : ""}
+            {notCharged ? " · not charged yet" : ""}
+          </p>
+        )}
+        {!sample && item.product_type === "fake_hair" && item.pack_note && (
+          <p style={{ margin: "2px 0 0", fontSize: 11, color: "#9A8E82" }}>{item.pack_note}</p>
+        )}
         {item.secondary_category_labels?.[0] && (
           <p style={{ margin: "2px 0 0", fontSize: 11, color: "#9A8E82" }}>
             {item.secondary_category_labels[0].charAt(0).toUpperCase() + item.secondary_category_labels[0].slice(1)}
@@ -499,7 +582,8 @@ function ItemRow({ item, onRemove, onQtyChange }: {
         </div>
       </div>
       <div style={{ textAlign: "right", flexShrink: 0 }}>
-        <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: "#1A1510" }}>
+        <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: notCharged ? "#B0A898" : "#1A1510",
+          textDecoration: notCharged ? "line-through" : "none" }}>
           {item.price_estimate != null ? fmtPrice(item.price_estimate * quantity) : "\u2014"}
           {item.price_estimate != null && item.price_is_estimate && (
             <span title="Estimated price. We confirm the retail price before we buy." style={{ marginLeft: 4, fontSize: 10, fontWeight: 600, color: "#9A8E82" }}>est.</span>
