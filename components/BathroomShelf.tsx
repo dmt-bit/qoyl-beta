@@ -651,23 +651,40 @@ function TodayPopup({
         onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}
         style={{
           position: "fixed", left: "50%", top: "50%", transform: "translate(-50%, -50%)",
-          width: "min(480px, 92vw)", maxHeight: "82vh", overflowY: "auto",
-          background: "#F8F5F0", borderRadius: 20, padding: "22px 22px 18px",
+          width: "min(480px, 92vw)", maxHeight: "min(82vh, 82dvh)",
+          display: "flex", flexDirection: "column", overflow: "hidden",
+          background: "#F8F5F0", borderRadius: 20,
           boxShadow: "0 20px 70px rgba(42,36,32,0.35)", zIndex: 211,
         }}
       >
-        <ScheduleView schedule={schedule} items={items} />
-        <button
-          type="button"
-          onClick={onClose}
-          autoFocus
+        {/* The steps scroll; the button below stays put. */}
+        <div
           style={{
-            marginTop: 20, width: "100%", border: "none", borderRadius: 100, padding: "11px 18px",
-            background: "#2A2420", color: "#F8F5F0", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit",
+            flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain",
+            WebkitOverflowScrolling: "touch", padding: "22px 22px 14px",
           }}
         >
-          Got it
-        </button>
+          <ScheduleView schedule={schedule} items={items} />
+        </div>
+        <div
+          style={{
+            flexShrink: 0, padding: "12px 22px max(18px, env(safe-area-inset-bottom, 0px))",
+            background: "#F8F5F0", borderTop: "1px solid rgba(180,168,152,0.35)",
+            boxShadow: "0 -10px 14px -10px rgba(42,36,32,0.12)",
+          }}
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            autoFocus
+            style={{
+              width: "100%", border: "none", borderRadius: 100, padding: "12px 18px",
+              background: "#2A2420", color: "#F8F5F0", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit",
+            }}
+          >
+            Got it
+          </button>
+        </div>
       </div>
     </>
   );
