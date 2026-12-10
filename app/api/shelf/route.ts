@@ -137,6 +137,8 @@ export async function POST(request: Request) {
     status: "pending",
     image_url: image_url ?? null,
     secondary_category_labels: secondary_category_labels ?? [],
+    // Added by the person themselves: a re-seed never replaces it.
+    shelf_source: "added",
   };
 
   const updatedItems = [...currentItems, newItem];

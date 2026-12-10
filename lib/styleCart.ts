@@ -47,6 +47,19 @@ export type CartItem = {
   // (e.g. ["Heat Protectant", "Shine & Finishing"]). Empty for most items.
   // Rendered as an "also covers X · Y" badge in ShowerShelfCart.
   secondary_category_labels?: string[];
+  // My Bathroom shelf bookkeeping (see lib/shelfSeed.ts). Where the item came
+  // from: a routine pick, a high-scoring suggestion alongside the routine, or
+  // something the person added themselves (never replaced by a re-seed).
+  shelf_source?: "routine" | "suggestion" | "added";
+  // Real categories.slug (e.g. "shampoo", "leave-in"); decides shower vs vanity.
+  category_slug?: string;
+  // Routine pick category key (e.g. "daily-leave-in"). Routine steps name the
+  // category they use, so this ties a step to the product on the shelf.
+  routine_category?: string;
+  // Fingerprint of the profile and algorithm version this seed was built from,
+  // and when. A matching, recent seed is reused; anything else is rebuilt.
+  shelf_seed_key?: string;
+  shelf_seeded_at?: string;
   // Item 6 - future-proofing for an internal video vault. null for
   // every tutorial item today; once a real internal_video_id is
   // backfilled, the UI should prefer it over tutorial_url.

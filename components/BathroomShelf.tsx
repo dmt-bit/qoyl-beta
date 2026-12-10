@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import type { CartItem } from "@/lib/styleCart";
 import { scoreTier as tierOf } from "@/lib/compatibility";
 import type { RoutineStep } from "@/lib/routine";
+import type { ScheduleDay, ShelfSchedule } from "@/lib/shelfSchedule";
 import { useAuth } from "@/lib/auth-context";
 import {
   TIER_COLORS,
@@ -28,10 +29,22 @@ const OUT_SHOWER_SET = new Set(["leave-in","styler","oil","serum","cream","gel",
 // a "conditioner" label or name can't pull them into the shower.
 const LEAVE_IN_RE = /leave[\s-]?in/;
 
+// Real category slugs (items picked from the routine carry one).
+const SHOWER_SLUGS = new Set(["pre-shampoo", "shampoo", "co-wash", "conditioner", "deep-conditioner", "hair-mask", "treatment"]);
+const VANITY_SLUGS = new Set([
+  "leave-in", "dry-shampoo", "styler", "gel", "oil", "curl-cream", "mousse", "hairspray",
+  "heat-protectant", "scalp-treatment", "volumizing", "shine-finishing", "butter",
+]);
+
 function getShelfZone(item: CartItem): "shower" | "vanity" {
   if (item.product_type === "fake_hair" || item.product_type === "tool") return "vanity";
   const labels = (item.secondary_category_labels ?? []).map((l) => l.toLowerCase());
   if (labels.some((l) => LEAVE_IN_RE.test(l)) || LEAVE_IN_RE.test(item.product_name.toLowerCase())) return "vanity";
+  // Routine-picked items carry their real category slug: trust it.
+  if (item.category_slug) {
+    if (SHOWER_SLUGS.has(item.category_slug)) return "shower";
+    if (VANITY_SLUGS.has(item.category_slug)) return "vanity";
+  }
   for (const l of labels) {
     if (IN_SHOWER_SET.has(l))  return "shower";
     if (OUT_SHOWER_SET.has(l)) return "vanity";
@@ -220,6 +233,14 @@ function ProductCard({
       <div style={{ fontSize: 9, letterSpacing: "0.1em", textTransform: "uppercase", color: "#C8A86A" }}>
         {catLabel}
       </div>
+      {item.shelf_source === "suggestion" && (
+        <span
+          title="Not in your routine, but it scores well for you"
+          style={{ fontSize: 9, fontWeight: 600, letterSpacing: "0.06em", color: "#3A6A4A", background: "rgba(126,155,138,0.18)", borderRadius: 100, padding: "1px 7px" }}
+        >
+          Suggested
+        </span>
+      )}
 
       {/* Product name */}
       <div style={{
@@ -600,18 +621,139 @@ function ShelfPanel({
 }
 
 
+// ─── Today / coming up (same schedule as the routine) ─────────────────────
+function productForStep(items: CartItem[], category: string | null): CartItem | null {
+  if (!category) return null;
+  return items.find((i) => i.routine_category === category) ?? items.find((i) => i.category_slug === category) ?? null;
+}
+
+function firstSentence(text: string, max = 150): string {
+  const cut = text.split(/(?<=[.!?])\s/)[0] ?? text;
+  return cut.length > max ? `${cut.slice(0, max - 1).trimEnd()}\u2026` : cut;
+}
+
+function DayHeading({ day }: { day: ScheduleDay }) {
+  return (
+    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+      <p style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 22, fontStyle: "italic", color: "#2A2420", margin: 0 }}>
+        {day.when}: {day.label.toLowerCase()}
+      </p>
+      {day.minutes != null && <span style={{ fontSize: 12, color: "#7A6E64" }}>about {day.minutes} min</span>}
+    </div>
+  );
+}
+
+function ScheduleView({ schedule, items }: { schedule: ShelfSchedule; items: CartItem[] }) {
+  const { today, upcoming } = schedule;
+  return (
+    <div>
+      <DayHeading day={today} />
+      {today.steps.length === 0 ? (
+        <p style={{ fontSize: 13, color: "#5A4E44", margin: "8px 0 0", lineHeight: 1.5 }}>
+          Nothing scheduled today. Let your hair rest.
+        </p>
+      ) : (
+        <ol style={{ listStyle: "none", margin: "12px 0 0", padding: 0, display: "flex", flexDirection: "column", gap: 12 }}>
+          {today.steps.map((st, idx) => {
+            const product = productForStep(items, st.productCategory);
+            return (
+              <li key={`${idx}-${st.title}`} style={{ borderLeft: "2px solid rgba(200,168,106,0.4)", paddingLeft: 12 }}>
+                <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "#2A2420" }}>
+                  {st.title}
+                  {st.timerMinutes && <span style={{ fontWeight: 400, color: "#7A6E64" }}> ({st.timerMinutes})</span>}
+                </p>
+                <p style={{ margin: "3px 0 0", fontSize: 13, color: "rgba(42,36,32,0.72)", lineHeight: 1.5 }}>{firstSentence(st.body)}</p>
+                {product && (
+                  <p style={{ margin: "4px 0 0", fontSize: 12, color: "#A8863A", fontWeight: 600 }}>Use: {product.product_name}</p>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {upcoming.length > 0 && (
+        <div style={{ marginTop: 22 }}>
+          <p style={{ fontSize: 10, letterSpacing: "0.12em", textTransform: "uppercase", color: "#B4A898", fontWeight: 600, margin: "0 0 8px" }}>
+            Coming up
+          </p>
+          {upcoming.map((d) => (
+            <div key={d.date} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "8px 0", borderTop: "1px solid rgba(220,210,195,0.6)", fontSize: 13, color: "#2A2420" }}>
+              <span><strong style={{ fontWeight: 600 }}>{d.when}</strong>, {d.label.toLowerCase()}</span>
+              {d.minutes != null && <span style={{ color: "#7A6E64", flexShrink: 0 }}>~{d.minutes} min</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TodayPopup({
+  open,
+  schedule,
+  items,
+  onClose,
+}: {
+  open: boolean;
+  schedule: ShelfSchedule;
+  items: CartItem[];
+  onClose: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <>
+      <div
+        onClick={onClose}
+        style={{ position: "fixed", inset: 0, background: "rgba(42,36,32,0.55)", backdropFilter: "blur(4px)", zIndex: 210 }}
+        aria-hidden="true"
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Today's routine"
+        tabIndex={-1}
+        onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}
+        style={{
+          position: "fixed", left: "50%", top: "50%", transform: "translate(-50%, -50%)",
+          width: "min(480px, 92vw)", maxHeight: "82vh", overflowY: "auto",
+          background: "#F8F5F0", borderRadius: 20, padding: "22px 22px 18px",
+          boxShadow: "0 20px 70px rgba(42,36,32,0.35)", zIndex: 211,
+        }}
+      >
+        <ScheduleView schedule={schedule} items={items} />
+        <button
+          type="button"
+          onClick={onClose}
+          autoFocus
+          style={{
+            marginTop: 20, width: "100%", border: "none", borderRadius: 100, padding: "11px 18px",
+            background: "#2A2420", color: "#F8F5F0", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit",
+          }}
+        >
+          Got it
+        </button>
+      </div>
+    </>
+  );
+}
+
 // ─── Dashboard slide-up panel ─────────────────────────────────────────────
 function DashboardPanel({
   open,
   greeting,
   chips,
   routineSteps,
+  schedule,
+  items,
   onClose,
 }: {
   open: boolean;
   greeting: string;
   chips: string[];
   routineSteps: RoutineStep[];
+  schedule: ShelfSchedule | null;
+  items: CartItem[];
   onClose: () => void;
 }) {
   return (
@@ -686,8 +828,19 @@ function DashboardPanel({
         </div>
         {/* Scroll content */}
         <div style={{ overflowY: "auto", flex: 1, padding: "20px 24px 36px" }}>
-          {/* Routine steps */}
-          {routineSteps.length > 0 && (
+          {/* Today and coming up: the routine's real schedule */}
+          {schedule && (
+            <div>
+              <p style={{
+                fontSize: 10, letterSpacing: "0.12em", textTransform: "uppercase",
+                color: "#B4A898", marginBottom: 12, fontWeight: 600,
+              }}>Your Routine</p>
+              <ScheduleView schedule={schedule} items={items} />
+            </div>
+          )}
+
+          {/* Routine steps (fallback when the schedule could not load) */}
+          {!schedule && routineSteps.length > 0 && (
             <div>
               <p style={{
                 fontSize: 10, letterSpacing: "0.12em", textTransform: "uppercase",
@@ -724,7 +877,7 @@ function DashboardPanel({
           )}
 
           {/* Quick links */}
-          <div style={{ marginTop: routineSteps.length > 0 ? 28 : 0 }}>
+          <div style={{ marginTop: schedule || routineSteps.length > 0 ? 28 : 0 }}>
             <p style={{
               fontSize: 10, letterSpacing: "0.12em", textTransform: "uppercase",
               color: "#B4A898", marginBottom: 12, fontWeight: 600,
@@ -812,6 +965,37 @@ export default function BathroomShelf({
       .finally(() => { if (!cancelled) setLoadingScores(false); });
     return () => { cancelled = true; };
   }, [shelfOpen, shelfPanelOpen, scoreIdsKey, hairProfile?.updated_at, hairProfile?.zip_code, hairProfile?.curl_type, hairProfile?.porosity]);
+
+  // Today / coming-up schedule from the routine (same rules as My Routine).
+  const [schedule, setSchedule] = useState<ShelfSchedule | null>(null);
+  const [todayOpen, setTodayOpen] = useState(false);
+  const autoShown = useRef(false);
+  const hasPreShampoo = items.some((i) => i.routine_category === "pre-shampoo");
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    fetch(`/api/shelf/schedule?user_id=${user.id}&today=${today}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (!cancelled) setSchedule(j?.schedule ?? null); })
+      .catch(() => { if (!cancelled) setSchedule(null); });
+    return () => { cancelled = true; };
+  }, [user?.id, hasPreShampoo, hairProfile?.updated_at]);
+
+  // The first time the bathroom opens each day, pop up what today asks for.
+  useEffect(() => {
+    if (!shelfOpen || !schedule || autoShown.current) return;
+    autoShown.current = true;
+    const key = `qoyl_bathroom_today_${user?.id ?? "anon"}`;
+    try {
+      if (localStorage.getItem(key) === schedule.today.date) return;
+      localStorage.setItem(key, schedule.today.date);
+    } catch {
+      // Storage unavailable: still show it once per visit.
+    }
+    setTodayOpen(true);
+  }, [shelfOpen, schedule, user?.id]);
 
   const explainProfile: ExplainProfile = {
     curlType: hairProfile?.curl_type ?? null,
@@ -1019,8 +1203,29 @@ export default function BathroomShelf({
           greeting={greeting ?? "Your routine"}
           chips={profileChips ?? []}
           routineSteps={routineSteps ?? []}
+          schedule={schedule}
+          items={items}
           onClose={() => setOpenPanel(null)}
         />
+
+        {schedule && (
+          <>
+            <button
+              type="button"
+              onClick={() => setTodayOpen(true)}
+              style={{
+                position: "fixed", top: 48, right: 20, zIndex: 150,
+                background: "rgba(14,10,6,0.78)", backdropFilter: "blur(10px)",
+                border: "1px solid rgba(200,168,106,0.45)", borderRadius: 100,
+                padding: "8px 14px", color: "#F8F3EC", fontSize: 12, fontWeight: 600,
+                cursor: "pointer", fontFamily: "inherit",
+              }}
+            >
+              Today: {schedule.today.label.toLowerCase()}
+            </button>
+            <TodayPopup open={todayOpen} schedule={schedule} items={items} onClose={() => setTodayOpen(false)} />
+          </>
+        )}
 
         {/* Share toast */}
         {shareToast && (

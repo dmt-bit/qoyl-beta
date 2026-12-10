@@ -1,142 +1,29 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
-import { curlFamily } from "@/lib/compatibility";
+import { isColorTreatedYes } from "@/lib/compatibility";
+import { getDailyRefreshProducts, getRoutineProductPicks } from "@/lib/routineProducts";
+import {
+  buildShelfSeedKey,
+  isSeedCurrent,
+  mergeShelf,
+  routineItemsFromPicks,
+  stampSeed,
+  suggestionItems,
+} from "@/lib/shelfSeed";
 import type { CartItem } from "@/lib/styleCart";
 
-// Seeds the user's standalone shelf with their routine product picks.
-// Called on first visit to /dashboard when the shelf is empty.
-// Profile-aware: uses the same curl-family slot logic as the /routine page,
-// so the shelf always reflects the user's actual routine categories
-// (prepoo, detangler, curl cream, tools, etc.) rather than a generic 6-item list.
+// Builds the user's My Bathroom shelf from the same personalized picks the
+// routine uses (getRoutineProductPicks / getDailyRefreshProducts), plus a few
+// extra high-scoring suggestions. Called on every /dashboard visit and when
+// the profile changes.
+//
+// Cheap when nothing changed: the shelf carries a fingerprint of the profile
+// and scoring version it was built from (lib/shelfSeed.ts), and a matching,
+// recent shelf is returned as is. Otherwise the picks are recomputed, so a new
+// zip (climate), concern, budget, or an algorithm update reaches the shelf.
+// Products the person added themselves are kept.
 
-// Core category slugs per curl family — mirrors FAMILY_ROUTINE_CATEGORIES
-// in lib/routineProducts.ts without pulling in the heavyweight scoring engine.
-// Order reflects the wash-day sequence (prepoo → cleanse → condition → style).
-function routineSlugsForProfile(params: {
-  curlType: string | null;
-  porosity: string | null;
-  extensions: string | null;
-  routineFocus: string | null;
-  extensionType: string[] | null;
-}): Array<{ slug: string; label: string }> {
-  const family = curlFamily(params.curlType);
-  const porosity = params.porosity ?? "medium";
-
-  // Build the slot list by family, matching the same logic as
-  // FAMILY_ROUTINE_CATEGORIES in lib/routineProducts.ts so the shelf
-  // categories align with what the /routine page actually recommends.
-  const slots: Array<{ slug: string; label: string }> = [];
-
-  // Pre-shampoo (all families)
-  slots.push({ slug: "pre-shampoo", label: "Pre-Shampoo" });
-
-  // Shampoo (all families)
-  slots.push({ slug: "shampoo", label: "Shampoo" });
-
-  // Dry shampoo (straight + wavy between-wash days)
-  if (family === "straight" || family === "wavy") {
-    slots.push({ slug: "dry-shampoo", label: "Dry Shampoo" });
-  }
-
-  // Co-wash (wavy between-wash days)
-  if (family === "wavy") {
-    slots.push({ slug: "co-wash", label: "Co-Wash" });
-  }
-
-  // Conditioner (all families)
-  slots.push({ slug: "conditioner", label: "Conditioner" });
-
-  // Detangler (wavy optional, curly + coily essential)
-  if (family === "wavy" || family === "curly" || family === "coily" || !family) {
-    slots.push({ slug: "detangler", label: "Detangler" });
-  }
-
-  // Deep conditioner (all families)
-  slots.push({ slug: "deep-conditioner", label: "Deep Conditioner" });
-
-  // Hair mask (all families)
-  slots.push({ slug: "hair-mask", label: "Hair Mask" });
-
-  // Protein treatment (all families)
-  slots.push({ slug: "treatment", label: "Protein Treatment" });
-
-  // Leave-in (curly, coily, fallback; wavy uses lighter alternatives)
-  if (family === "curly" || family === "coily" || !family) {
-    slots.push({ slug: "leave-in", label: "Leave-In Conditioner" });
-  } else {
-    // Straight/wavy still benefit from a light leave-in
-    slots.push({ slug: "leave-in", label: "Leave-In" });
-  }
-
-  // Stylers — family-specific
-  if (family === "straight") {
-    slots.push({ slug: "heat-protectant", label: "Heat Protectant" });
-    slots.push({ slug: "oil", label: "Finishing Serum" });
-    slots.push({ slug: "hairspray", label: "Hairspray" });
-  } else if (family === "wavy") {
-    slots.push({ slug: "mousse", label: "Mousse" });
-    slots.push({ slug: "heat-protectant", label: "Heat Protectant" });
-    slots.push({ slug: "oil", label: "Finishing Serum" });
-    slots.push({ slug: "hairspray", label: "Hairspray" });
-  } else if (family === "curly") {
-    slots.push({ slug: "curl-cream", label: "Curl Cream" });
-    slots.push({ slug: "oil", label: "Oil" });
-    slots.push({ slug: "gel", label: "Gel" });
-  } else {
-    // coily + fallback
-    slots.push({ slug: "curl-cream", label: "Curl Cream" });
-    slots.push({ slug: "gel", label: "Gel" });
-    slots.push({ slug: "oil", label: "Sealing Oil" });
-    // Butter only for high-porosity coily
-    if (porosity === "high") {
-      slots.push({ slug: "butter", label: "Butter" });
-    }
-  }
-
-  // Scalp treatment — added for anyone with a scalp concern or thinning concern
-  // (the seed doesn't have concern data, but we can still add it as a slot
-  // since the catalog lookup will just return a product if one exists)
-  slots.push({ slug: "scalp-treatment", label: "Scalp Treatment" });
-
-  return slots;
-}
-
-function isOldGenericShelf(items: CartItem[]): boolean {
-  if (items.length === 0 || items.length > 8) return false;
-  const slugsInShelf = new Set(
-    items.flatMap((i) => i.secondary_category_labels ?? []).map((l) => l.toLowerCase())
-  );
-  // If the shelf has items but they all come from the old 6-category set
-  // (by label), treat it as the old generic seed and re-seed.
-  const oldLabels = new Set(["Shampoo", "Conditioner", "Deep Conditioner", "Leave-In", "Styler", "Oil"]);
-  const allOld = items.every((i) =>
-    (i.secondary_category_labels ?? []).every((l) => oldLabels.has(l))
-  );
-  return allOld && slugsInShelf.size <= 6;
-}
-
-type CatalogRow = {
-  id: string;
-  name: string;
-  category_id: string;
-  processed_image_url: string | null;
-  image_url: string | null;
-  price_usd: number | null;
-  average_score?: number | null;
-  catalog_brands: { name: string } | { name: string }[] | null;
-};
-
-function profileSlugFingerprint(slugs: string[]): string {
-  return [...slugs].sort().join(",");
-}
-
-function shelfSlugFingerprint(items: CartItem[]): string {
-  // Extract the slugs that are encoded as secondary_category_labels.
-  // We compare the sorted set of labels to detect profile changes.
-  const labels = items.flatMap((i) => i.secondary_category_labels ?? []);
-  const unique = Array.from(new Set(labels));
-  return unique.sort().join(",");
-}
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
@@ -148,7 +35,6 @@ export async function POST(request: Request) {
 
   const admin = getSupabaseAdmin();
 
-  // Fetch profile and existing shelf in parallel
   const [{ data: existing }, { data: profile }] = await Promise.all([
     admin
       .from("style_cart")
@@ -160,182 +46,87 @@ export async function POST(request: Request) {
       .maybeSingle(),
     admin
       .from("hair_profiles")
-      .select("curl_type, porosity, extensions, routine_focus, extension_type")
+      .select(
+        "curl_type, porosity, scalp_condition, zip_code, climate, hair_concerns, color_treated, budget_range, routine_focus, extensions, extension_type, shower_filter, strand_thickness"
+      )
       .eq("user_id", userId)
       .maybeSingle(),
   ]);
 
-  const curlType = profile?.curl_type ?? null;
-  const porosity = profile?.porosity ?? null;
-  const extensions = profile?.extensions ?? null;
-  const routineFocus = profile?.routine_focus ?? null;
-  const extensionType = profile?.extension_type ?? null;
+  const existingItems: CartItem[] = Array.isArray(existing?.items) ? (existing!.items as CartItem[]) : [];
 
-  console.log(`[shelf/seed] Profile for ${userId}: curl_type=${curlType}, porosity=${porosity}, extensions=${extensions}`);
+  const key = buildShelfSeedKey({
+    curl_type: profile?.curl_type ?? null,
+    porosity: profile?.porosity ?? null,
+    scalp_condition: profile?.scalp_condition ?? null,
+    zip_code: profile?.zip_code ?? null,
+    climate: profile?.climate ?? null,
+    hair_concerns: profile?.hair_concerns ?? null,
+    color_treated: profile?.color_treated ?? null,
+    budget_range: profile?.budget_range ?? null,
+    routine_focus: profile?.routine_focus ?? null,
+    extensions: profile?.extensions ?? null,
+    extension_type: profile?.extension_type ?? null,
+    shower_filter: profile?.shower_filter ?? null,
+    strand_thickness: profile?.strand_thickness ?? null,
+  });
 
-  const existingItems: CartItem[] = Array.isArray(existing?.items)
-    ? (existing!.items as CartItem[])
-    : [];
-
-  const slots = routineSlugsForProfile({ curlType, porosity, extensions, routineFocus, extensionType });
-  const slugs = Array.from(new Set(slots.map((s) => s.slug)));
-
-  console.log(`[shelf/seed] Slots (${slots.length}): ${slots.map((s) => s.slug).join(", ")}`);
-
-  // If the shelf already exists and matches the current profile's expected
-  // labels, return early — no re-seed needed.
-  // We compare the sorted set of category labels between the existing shelf
-  // and what the current profile would generate (using label strings because
-  // that's what's persisted in secondary_category_labels).
-  if (existingItems.length > 0 && !isOldGenericShelf(existingItems)) {
-    const expectedLabels = slots.map((s) => s.label);
-    const expectedFp = profileSlugFingerprint(expectedLabels);
-    const currentFp = shelfSlugFingerprint(existingItems);
-    if (expectedFp === currentFp) {
-      console.log(`[shelf/seed] Shelf up-to-date for user ${userId}: ${existingItems.length} items`);
-      return NextResponse.json({ cart_id: existing!.id, items: existingItems, seeded: false });
-    }
-    console.log(`[shelf/seed] Profile changed for user ${userId} — re-seeding (was: ${currentFp}, now: ${expectedFp})`);
+  if (existing && isSeedCurrent(existingItems, key, Date.now())) {
+    return NextResponse.json({ cart_id: existing.id, items: existingItems, seeded: false });
   }
 
-  // Look up all relevant category IDs in one query
-  const { data: catRows, error: catError } = await admin
-    .from("categories")
-    .select("id, slug")
-    .in("slug", slugs);
+  const porosity = profile?.porosity ?? null;
+  const curlType = profile?.curl_type ?? null;
+  const hairConcerns = profile?.hair_concerns ?? null;
+  const colorTreated = isColorTreatedYes(profile?.color_treated);
+  const budgetRange = profile?.budget_range ?? null;
 
-  if (catError) {
-    console.error("[shelf/seed] Failed to fetch categories:", catError.message);
+  // Exactly what /api/routine computes for the My Routine page.
+  let picks, dailyPicks;
+  try {
+    [picks, dailyPicks] = await Promise.all([
+      getRoutineProductPicks(porosity, curlType, hairConcerns, colorTreated, budgetRange),
+      getDailyRefreshProducts(porosity, curlType, hairConcerns, profile?.scalp_condition ?? null, colorTreated, budgetRange),
+    ]);
+  } catch (err) {
+    console.error("[shelf/seed] Failed to compute routine picks:", err);
     return NextResponse.json({ cart_id: null, items: [], seeded: false });
   }
 
-  const catIdBySlug = new Map<string, string>(
-    (catRows ?? []).map((r) => [r.slug as string, r.id as string])
+  const routineItems = routineItemsFromPicks(picks, dailyPicks);
+  if (routineItems.length === 0) {
+    console.error("[shelf/seed] No routine products available for", userId);
+    return NextResponse.json({ cart_id: null, items: [], seeded: false });
+  }
+
+  const usedIds = new Set(routineItems.map((i) => i.product_id as string));
+  const suggestions = suggestionItems(picks, usedIds);
+
+  const nowIso = new Date().toISOString();
+  const items = mergeShelf(existingItems, stampSeed([...routineItems, ...suggestions], key, nowIso));
+
+  console.log(
+    `[shelf/seed] ${userId}: ${routineItems.length} routine + ${suggestions.length} suggested, kept ${items.length - routineItems.length - suggestions.length} added`
   );
 
-  console.log(`[shelf/seed] Found ${catIdBySlug.size}/${slugs.length} categories`);
-
-  // Check whether average_score column exists
-  const { error: scoreColCheckErr } = await admin
-    .from("catalog_products")
-    .select("average_score")
-    .limit(1);
-  const hasAverageScore = !scoreColCheckErr;
-
-  const categoryIds = Array.from(catIdBySlug.values());
-
-  if (categoryIds.length === 0) {
-    console.error("[shelf/seed] No categories found — catalog may be empty");
-    return NextResponse.json({ cart_id: null, items: [], seeded: false });
-  }
-
-  // Fetch top products across all relevant categories in one query
-  const selectFields = hasAverageScore
-    ? "id, name, category_id, processed_image_url, image_url, price_usd, average_score, catalog_brands(name)"
-    : "id, name, category_id, processed_image_url, image_url, price_usd, catalog_brands(name)";
-
-  let productQuery = admin
-    .from("catalog_products")
-    .select(selectFields)
-    .in("category_id", categoryIds)
-    .limit(500);
-
-  if (hasAverageScore) {
-    productQuery = productQuery.order("average_score", { ascending: false, nullsFirst: false });
-  } else {
-    productQuery = productQuery.order("created_at", { ascending: false });
-  }
-
-  const { data: products, error: prodError } = await productQuery;
-
-  if (prodError) {
-    console.error("[shelf/seed] Failed to fetch catalog products:", prodError.message);
-    return NextResponse.json({ cart_id: null, items: [], seeded: false });
-  }
-
-  if (!products || products.length === 0) {
-    console.error("[shelf/seed] Catalog returned 0 products");
-    return NextResponse.json({ cart_id: null, items: [], seeded: false });
-  }
-
-  const allProducts = products as unknown as CatalogRow[];
-
-  // Pick the best product per slot, in routine order, deduplicating
-  const usedProductIds = new Set<string>();
-  const items: CartItem[] = [];
-
-  for (const slot of slots) {
-    const catId = catIdBySlug.get(slot.slug);
-
-    // Find the best product in this category not already used
-    const best = catId
-      ? allProducts.find((p) => p.category_id === catId && !usedProductIds.has(p.id))
-      : null;
-
-    if (!best) {
-      console.log(`[shelf/seed] No product for slot: ${slot.slug} (${slot.label})`);
-      continue;
-    }
-
-    usedProductIds.add(best.id);
-
-    items.push({
-      product_id: best.id,
-      product_name: best.name,
-      product_type: "product",
-      // Qoyl fulfills all shelf products — no external retailer link exposed.
-      seller_type: "qoyl_seller",
-      seller_url: "/store/checkout",
-      affiliate_url: null,
-      price_estimate: best.price_usd ?? null,
-      compat_score: (hasAverageScore ? (best as CatalogRow & { average_score?: number | null }).average_score : null) ?? null,
-      quantity: 1,
-      status: "pending",
-      image_url: best.processed_image_url ?? best.image_url ?? null,
-      secondary_category_labels: [slot.label],
-    });
-  }
-
-  console.log(`[shelf/seed] Built ${items.length} shelf items for user ${userId}`);
-
-  if (items.length === 0) {
-    console.error("[shelf/seed] No items produced");
-    return NextResponse.json({ cart_id: null, items: [], seeded: false });
-  }
-
-  // Update existing shelf (including old generic shelves we're re-seeding) or create a new one
   if (existing) {
-    const { error: updateError } = await admin
-      .from("style_cart")
-      .update({ items })
-      .eq("id", existing.id);
+    const { error: updateError } = await admin.from("style_cart").update({ items }).eq("id", existing.id);
     if (updateError) {
       console.error("[shelf/seed] Failed to update shelf:", updateError.message);
       return NextResponse.json({ cart_id: null, items: [], seeded: false });
     }
-    console.log(`[shelf/seed] Updated shelf ${existing.id} with ${items.length} items`);
     return NextResponse.json({ cart_id: existing.id, items, seeded: true });
   }
 
   const { data: created, error: createError } = await admin
     .from("style_cart")
-    .insert({
-      user_id: userId,
-      style_match_id: null,
-      items,
-      checkout_status: "draft",
-    })
+    .insert({ user_id: userId, style_match_id: null, items, checkout_status: "draft" })
     .select("id")
     .single();
 
   if (createError || !created) {
     console.error("[shelf/seed] Failed to create shelf:", createError?.message);
-    return NextResponse.json(
-      { error: createError?.message ?? "Failed to create shelf." },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: createError?.message ?? "Failed to create shelf." }, { status: 500 });
   }
-
-  console.log(`[shelf/seed] Created shelf ${created.id} with ${items.length} items`);
   return NextResponse.json({ cart_id: created.id, items, seeded: true });
 }

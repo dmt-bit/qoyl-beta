@@ -118,12 +118,25 @@ function DashboardContent() {
     return () => { cancelled = true; };
   }, [user]);
 
-  // Track key profile fields to detect changes that should trigger a re-seed.
-  // The seed endpoint compares expected vs. actual shelf labels server-side,
-  // so this dependency array just needs to cover the fields that drive
-  // which product categories appear on the shelf.
+  // Track the profile fields that change which products are picked, so an
+  // edit triggers a fresh seed call. The seed endpoint decides server-side
+  // whether the shelf actually needs rebuilding (lib/shelfSeed.ts), so this
+  // only has to cover the same inputs.
   const profileSeedKey = hairProfile
-    ? `${hairProfile.curl_type}|${hairProfile.porosity}|${hairProfile.routine_focus}|${hairProfile.extensions}`
+    ? [
+        hairProfile.curl_type,
+        hairProfile.porosity,
+        hairProfile.scalp_condition,
+        hairProfile.zip_code,
+        (hairProfile.hair_concerns ?? []).join("+"),
+        String(hairProfile.color_treated),
+        hairProfile.budget_range,
+        hairProfile.routine_focus,
+        hairProfile.extensions,
+        (hairProfile.extension_type ?? []).join("+"),
+        hairProfile.shower_filter,
+        hairProfile.strand_thickness,
+      ].join("|")
     : null;
 
   useEffect(() => {

@@ -291,6 +291,9 @@ function routineCategoriesForFamily(
 const CANDIDATE_POOL_SIZE = 25;
 
 export type RoutineProductCandidate = {
+  // catalog_products.id - lets the My Bathroom shelf hold the exact same
+  // products the routine picks (see lib/shelfSeed.ts).
+  productId: string;
   productName: string;
   brandName: string;
   score: number; // 0-100
@@ -671,6 +674,7 @@ async function rankCategoryProducts(
       );
       const nameKeywordAddendum = nameKeywordWhyCopyAddendum(result.nameKeywordMatch);
       return {
+        productId: row.id,
         productName: row.name,
         brandName,
         score: result.normalizedScore,
