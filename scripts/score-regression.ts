@@ -189,6 +189,20 @@ async function main() {
   check("a strong ingredient is listed as helping", g.topHelped.length > 0 && g.topHelped.every((x) => x.impact > 0), `topHelped=${g.topHelped.map((x) => x.name).join(",")}`);
   check("lists are capped at three", g.topHelped.length <= 3 && r.topHurt.length <= 3, "too many");
 
+  console.log("\nMy Bathroom explanations");
+  const { buildProductExplanation } = await import("@/lib/bathroomExplain");
+  const prof = { curlType: "1c", porosity: "medium", zip: MIAMI, climate: null };
+  const gelExplain = buildProductExplanation(score(gelLock, m1c), { brand: "Murray's", categorySlug: "gel", size: "4 oz" }, prof, "Gel Lock Edge Control");
+  check("explanation carries the live score and a red tier for a mismatched product", gelExplain.hasScore && gelExplain.tier !== "green" && gelExplain.score === s(gelLock, m1c), `score=${gelExplain.score} tier=${gelExplain.tier}`);
+  check("what-it-is names the product, brand, category and size", /Gel Lock Edge Control is a gel from Murray's \(4 oz\)/.test(gelExplain.whatItIs), gelExplain.whatItIs);
+  check("a heavy product on 1c gets a fit explanation", gelExplain.reasons.length > 0, `reasons=${gelExplain.reasons.length}`);
+  check("the profile line reads like the profile", gelExplain.forYou === "1c hair, medium porosity, tropical climate", gelExplain.forYou);
+  const goodExplain = buildProductExplanation(score(good(0), { curl: "3b" }), { brand: null, categorySlug: "leave-in", size: null }, { curlType: "3b", porosity: "medium", zip: null, climate: "humid" }, "Test");
+  check("a strong product is green and lists helping ingredients", goodExplain.tier === "green" && goodExplain.helped.length > 0, `tier=${goodExplain.tier} helped=${goodExplain.helped.length}`);
+  check("the climate falls back to the stored one with no zip", goodExplain.forYou === "3b hair, medium porosity, humid climate", goodExplain.forYou);
+  const noData = buildProductExplanation(null, { brand: null, categorySlug: "shampoo", size: null }, prof, "Mystery Shampoo");
+  check("a product with no score says so instead of showing a number", !noData.hasScore && noData.score === null && noData.caveats.length === 1, JSON.stringify(noData.caveats));
+
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {
     console.log("\nFailures:");
