@@ -70,7 +70,7 @@ export default function StoreCheckoutPage() {
             });
             if (res.ok) {
               const { prices } = await res.json() as {
-                prices: { product_id: string | null; product_name: string; price: number | null }[];
+                prices: { product_id: string | null; product_name: string; price: number | null; estimated?: boolean }[];
               };
               hydrated = shelfItems.map((item) => {
                 if (item.price_estimate != null && item.price_estimate > 0) return item;
@@ -80,7 +80,7 @@ export default function StoreCheckoutPage() {
                     : p.product_name === item.product_name
                 );
                 if (resolved?.price != null) {
-                  return { ...item, price_estimate: resolved.price };
+                  return { ...item, price_estimate: resolved.price, price_is_estimate: resolved.estimated === true };
                 }
                 return item;
               });
@@ -500,7 +500,10 @@ function ItemRow({ item, onRemove, onQtyChange }: {
       </div>
       <div style={{ textAlign: "right", flexShrink: 0 }}>
         <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: "#1A1510" }}>
-          {item.price_estimate != null ? fmtPrice(item.price_estimate * quantity) : "—"}
+          {item.price_estimate != null ? fmtPrice(item.price_estimate * quantity) : "\u2014"}
+          {item.price_estimate != null && item.price_is_estimate && (
+            <span title="Estimated price. We confirm the retail price before we buy." style={{ marginLeft: 4, fontSize: 10, fontWeight: 600, color: "#9A8E82" }}>est.</span>
+          )}
         </p>
         {quantity > 1 && item.price_estimate != null && (
           <p style={{ margin: "2px 0 0", fontSize: 11, color: "#9A8E82" }}>{fmtPrice(item.price_estimate)} each</p>

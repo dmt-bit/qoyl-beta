@@ -13,6 +13,9 @@
 // score under N) rather than exact numbers, so ordinary tuning does not
 // trip them but a real regression does.
 
+// Makes this file a module so its helper names do not clash with other scripts.
+export {};
+
 process.env.NEXT_PUBLIC_SUPABASE_URL ??= "http://localhost";
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??= "placeholder";
 

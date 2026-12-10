@@ -34,6 +34,9 @@ export type CartItem = {
   seller_url: string;
   affiliate_url: string | null;
   price_estimate: number | null;
+  // True when price_estimate is a keyword guess (no catalogue retail price
+  // on file). The UI labels these "est." instead of showing them as fact.
+  price_is_estimate?: boolean;
   compat_score: number | null;
   quantity: number;
   status: CartItemStatus;

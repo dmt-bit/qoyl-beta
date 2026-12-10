@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import type { CartItem } from "@/lib/styleCart";
-import { resolvePrice } from "@/lib/itemPricing";
+import { resolvePriceDetail } from "@/lib/itemPricing";
 
 // POST /api/store/price-items
 // Resolves prices for cart items that have price_estimate: null.
@@ -9,7 +9,8 @@ import { resolvePrice } from "@/lib/itemPricing";
 // clicking "Continue to payment".
 //
 // Body:  { items: CartItem[] }
-// Reply: { prices: { product_id: string | null; product_name: string; price: number | null }[] }
+// Reply: { prices: { product_id: string | null; product_name: string; price: number | null; estimated: boolean }[] }
+// estimated is true when the price is a keyword guess rather than a catalogue retail price.
 
 export async function POST(request: Request) {
   const { items }: { items: CartItem[] } = await request.json();
@@ -32,11 +33,15 @@ export async function POST(request: Request) {
     }
   }
 
-  const prices = items.map((item) => ({
-    product_id: item.product_id,
-    product_name: item.product_name,
-    price: resolvePrice(item, priceById),
-  }));
+  const prices = items.map((item) => {
+    const { price, basis } = resolvePriceDetail(item, priceById);
+    return {
+      product_id: item.product_id,
+      product_name: item.product_name,
+      price,
+      estimated: basis === "estimate",
+    };
+  });
 
   return NextResponse.json({ prices });
 }

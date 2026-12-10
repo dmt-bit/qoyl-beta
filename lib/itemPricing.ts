@@ -49,3 +49,22 @@ export function resolvePrice(
   if (item.product_id && priceById.has(item.product_id)) return priceById.get(item.product_id)!;
   return keywordPriceFallback(item);
 }
+
+export type PriceBasis = "item" | "catalog" | "estimate" | "none";
+
+// Same resolution order as resolvePrice, but also says where the number came
+// from. "estimate" means a keyword guess, not a real retail price, so the UI
+// can label it instead of presenting it as fact.
+export function resolvePriceDetail(
+  item: CartItem,
+  priceById: Map<string, number>
+): { price: number | null; basis: PriceBasis } {
+  if (item.price_estimate != null && item.price_estimate > 0) {
+    return { price: item.price_estimate, basis: "item" };
+  }
+  if (item.product_id && priceById.has(item.product_id)) {
+    return { price: priceById.get(item.product_id)!, basis: "catalog" };
+  }
+  const guess = keywordPriceFallback(item);
+  return { price: guess, basis: guess == null ? "none" : "estimate" };
+}

@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "score:check": "npx --yes tsx scripts/score-regression.ts"
+    "score:check": "npx --yes tsx scripts/score-regression.ts",
+    "price:check": "npx --yes tsx scripts/price-check.ts",
+    "price:backfill": "npx --yes tsx scripts/price-backfill.ts"
   },
   "dependencies": {
     "@fal-ai/client": "^1.11.0",
