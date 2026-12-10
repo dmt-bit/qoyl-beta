@@ -9,6 +9,7 @@ import { scoreTier as tierOf } from "@/lib/compatibility";
 import type { RoutineStep } from "@/lib/routine";
 import type { ScheduleDay, ShelfSchedule } from "@/lib/shelfSchedule";
 import { useAuth } from "@/lib/auth-context";
+import { getShelfZone } from "@/lib/shelfZone";
 import {
   TIER_COLORS,
   buildProductExplanation,
@@ -19,42 +20,6 @@ import {
 } from "@/lib/bathroomExplain";
 
 const BathroomScene3D = dynamic(() => import("./BathroomScene3D"), { ssr: false });
-
-// ─── Zone classification ───────────────────────────────────────────────────
-const IN_SHOWER_SET  = new Set(["shampoo","conditioner","deep-conditioner","deep conditioner","co-wash","cleanser"]);
-const OUT_SHOWER_SET = new Set(["leave-in","styler","oil","serum","cream","gel","mousse","spray","dry shampoo","dry-shampoo"]);
-
-// Leave-ins (including "Leave-In Conditioner") go on the vanity, not in the
-// shower: they're applied after washing. Checked before the shower rules so
-// a "conditioner" label or name can't pull them into the shower.
-const LEAVE_IN_RE = /leave[\s-]?in/;
-
-// Real category slugs (items picked from the routine carry one).
-const SHOWER_SLUGS = new Set(["pre-shampoo", "shampoo", "co-wash", "conditioner", "deep-conditioner", "hair-mask", "treatment"]);
-const VANITY_SLUGS = new Set([
-  "leave-in", "dry-shampoo", "styler", "gel", "oil", "curl-cream", "mousse", "hairspray",
-  "heat-protectant", "scalp-treatment", "volumizing", "shine-finishing", "butter",
-]);
-
-function getShelfZone(item: CartItem): "shower" | "vanity" {
-  if (item.product_type === "fake_hair" || item.product_type === "tool") return "vanity";
-  const labels = (item.secondary_category_labels ?? []).map((l) => l.toLowerCase());
-  if (labels.some((l) => LEAVE_IN_RE.test(l)) || LEAVE_IN_RE.test(item.product_name.toLowerCase())) return "vanity";
-  // Routine-picked items carry their real category slug: trust it.
-  if (item.category_slug) {
-    if (SHOWER_SLUGS.has(item.category_slug)) return "shower";
-    if (VANITY_SLUGS.has(item.category_slug)) return "vanity";
-  }
-  for (const l of labels) {
-    if (IN_SHOWER_SET.has(l))  return "shower";
-    if (OUT_SHOWER_SET.has(l)) return "vanity";
-  }
-  const name = item.product_name.toLowerCase();
-  if (/dry shampoo/.test(name))                            return "vanity";
-  if (/shampoo|wash|cleanser/.test(name))                  return "shower";
-  if (/conditioner|mask|treatment/.test(name))             return "shower";
-  return "vanity";
-}
 
 // ─── Fallback bottle colors ────────────────────────────────────────────────
 const BOTTLE_PALETTE: Record<string, [string, string]> = {
@@ -83,20 +48,16 @@ function getBottleColor(labels: string[] = []): [string, string] {
 // ─── Product card in panel ────────────────────────────────────────────────
 function ProductCard({
   item,
-  checked,
   selected,
   score,
   scoreTier,
-  onToggle,
   onSelect,
   onAddToCart,
 }: {
   item: CartItem;
-  checked: boolean;
   selected: boolean;
   score: number | null;
   scoreTier: "green" | "amber" | "red" | null;
-  onToggle: () => void;
   onSelect: () => void;
   onAddToCart: (item: CartItem) => void;
 }) {
@@ -144,11 +105,10 @@ function ProductCard({
         alignItems: "center",
         gap: 7,
         cursor: "pointer",
-        border: `1.5px solid ${selected ? "#C8A86A" : checked ? "rgba(126,155,138,0.5)" : "transparent"}`,
+        border: `1.5px solid ${selected ? "#C8A86A" : "transparent"}`,
         transition: "border-color 0.2s, box-shadow 0.2s, transform 0.2s",
         position: "relative",
         boxShadow: selected ? "0 8px 24px rgba(42,36,32,0.12)" : "0 2px 10px rgba(42,36,32,0.06)",
-        opacity: checked && !selected ? 0.6 : 1,
       }}
       onMouseEnter={(e) => {
         (e.currentTarget as HTMLElement).style.transform = "translateY(-3px)";
@@ -158,7 +118,7 @@ function ProductCard({
       onMouseLeave={(e) => {
         (e.currentTarget as HTMLElement).style.transform = "";
         (e.currentTarget as HTMLElement).style.boxShadow = selected ? "0 8px 24px rgba(42,36,32,0.12)" : "0 2px 10px rgba(42,36,32,0.06)";
-        (e.currentTarget as HTMLElement).style.borderColor = selected ? "#C8A86A" : checked ? "rgba(126,155,138,0.5)" : "transparent";
+        (e.currentTarget as HTMLElement).style.borderColor = selected ? "#C8A86A" : "transparent";
       }}
     >
       {/* Score for this person (live, from the current profile) */}
@@ -176,25 +136,6 @@ function ProductCard({
           {score}
         </span>
       )}
-
-      {/* Mark as bought (separate from selecting the card) */}
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); onToggle(); }}
-        aria-label={checked ? "Mark as not bought" : "Mark as bought"}
-        aria-pressed={checked}
-        title={checked ? "Bought" : "Mark as bought"}
-        style={{
-          position: "absolute", top: 7, right: 7,
-          width: 20, height: 20, borderRadius: "50%",
-          border: checked ? "none" : "1.5px solid rgba(180,168,152,0.7)",
-          background: checked ? "#7E9B8A" : "white",
-          color: "white", fontSize: 11, lineHeight: "20px",
-          padding: 0, cursor: "pointer", fontFamily: "inherit",
-        }}
-      >
-        {checked ? "\u2713" : ""}
-      </button>
 
       {/* Bottle */}
       <div style={{ width: 56, height: 72, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
@@ -429,8 +370,6 @@ function ShelfPanel({
   subtitle,
   icon,
   items,
-  purchasedIds,
-  onToggle,
   onClose,
   onAddToCart,
   cartCount,
@@ -443,8 +382,6 @@ function ShelfPanel({
   subtitle: string;
   icon: React.ReactNode;
   items: CartItem[];
-  purchasedIds: Set<string>;
-  onToggle: (productId: string | null) => void;
   onClose: () => void;
   onAddToCart: (item: CartItem) => void;
   cartCount: number;
@@ -596,11 +533,9 @@ function ShelfPanel({
                     <ProductCard
                       key={keyOf(item)}
                       item={item}
-                      checked={item.product_id != null && purchasedIds.has(item.product_id)}
                       selected={keyOf(item) === selectedKey}
                       score={sc}
                       scoreTier={sc != null ? tierOf(sc) : null}
-                      onToggle={() => onToggle(item.product_id)}
                       onSelect={() => setSelectedKey(keyOf(item))}
                       onAddToCart={onAddToCart}
                     />
@@ -935,7 +870,7 @@ export default function BathroomShelf({
 }) {
   const router = useRouter();
   const { user, hairProfile } = useAuth();
-  const [items, setItems]         = useState(initialItems);
+  const [items] = useState(initialItems);
   const [openPanel, setOpenPanel] = useState<"shower" | "vanity" | "dashboard" | null>(null);
   const [cartCount, setCartCount] = useState(0);
   const [shelfOpen, setShelfOpen] = useState(false);
@@ -1030,27 +965,20 @@ export default function BathroomShelf({
     setCartCount((n) => n + 1);
   }, [user?.id, router]);
 
-  const purchasedIds = new Set<string>(
-    items
-      .filter((i) => i.status === "purchased" && i.product_id != null)
-      .map((i) => i.product_id as string)
-  );
-
-  function toggleItem(productId: string | null) {
-    if (!productId) return;
-    setItems((prev) =>
-      prev.map((item) =>
-        item.product_id === productId
-          ? { ...item, status: item.status === "purchased" ? "pending" : "purchased" }
-          : item
-      )
-    );
-  }
-
   const [shareToast, setShareToast] = useState(false);
 
   async function handleShare() {
-    const url = `${window.location.origin}/cart/${cartId}`;
+    if (!cartId) return;
+    // The public "shelfie" page, not the checkout cart.
+    const url = `${window.location.origin}/shelf/${cartId}`;
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: "My Qoyl shelfie", url });
+        return;
+      } catch {
+        // Cancelled or unsupported: copy the link instead.
+      }
+    }
     try { await navigator.clipboard.writeText(url); } catch {}
     setShareToast(true);
     setTimeout(() => setShareToast(false), 2200);
@@ -1147,7 +1075,6 @@ export default function BathroomShelf({
           hud={purchasable.length > 0 ? {
             total,
             hasPrice,
-            checkedCount: purchasedIds.size,
             totalCount: purchasable.length,
             onShare: handleShare,
             onShopAll: handleShopAll,
@@ -1169,8 +1096,6 @@ export default function BathroomShelf({
             </svg>
           }
           items={showerItems}
-          purchasedIds={purchasedIds}
-          onToggle={toggleItem}
           onClose={() => setOpenPanel(null)}
           onAddToCart={handleAddToCart}
           cartCount={cartCount}
@@ -1189,8 +1114,6 @@ export default function BathroomShelf({
             </svg>
           }
           items={vanityItems}
-          purchasedIds={purchasedIds}
-          onToggle={toggleItem}
           onClose={() => setOpenPanel(null)}
           onAddToCart={handleAddToCart}
           cartCount={cartCount}

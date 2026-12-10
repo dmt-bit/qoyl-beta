@@ -11,7 +11,6 @@ export interface SceneProps {
   hud?: {
     total: number;
     hasPrice: boolean;
-    checkedCount: number;
     totalCount: number;
     onShare: () => void;
     onShopAll: () => void;
@@ -263,7 +262,7 @@ export default function BathroomScene3D({ onHotspot, onExit, fullViewport, hud }
                 textShadow: "0 1px 6px rgba(0,0,0,0.6)",
               }}
             >
-              {hud.checkedCount} of {hud.totalCount} checked off
+              {hud.totalCount} {hud.totalCount === 1 ? "product" : "products"} on your shelf
             </div>
           </div>
           <div style={{ display: "flex", gap: 10 }}>
