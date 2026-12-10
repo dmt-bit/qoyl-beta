@@ -10,6 +10,7 @@ import type { RoutineStep } from "@/lib/routine";
 import type { ScheduleDay, ShelfSchedule } from "@/lib/shelfSchedule";
 import { useAuth } from "@/lib/auth-context";
 import { getShelfZone } from "@/lib/shelfZone";
+import { DEFAULT_ROOM_ID, getRoom, readRoomId, saveRoomId } from "@/lib/bathroomRooms";
 import {
   TIER_COLORS,
   buildProductExplanation,
@@ -984,6 +985,15 @@ export default function BathroomShelf({
 
   const [shareToast, setShareToast] = useState(false);
 
+  // Which bathroom photo this person picked. Remembered on this device.
+  const [roomId, setRoomId] = useState(DEFAULT_ROOM_ID);
+  useEffect(() => { setRoomId(readRoomId(user?.id)); }, [user?.id]);
+  const room = getRoom(roomId);
+  function chooseRoom(id: string) {
+    setRoomId(id);
+    saveRoomId(user?.id, id);
+  }
+
   async function handleShare() {
     if (!cartId) return;
     // The public "shelfie" page, not the checkout cart.
@@ -1047,7 +1057,7 @@ export default function BathroomShelf({
             background: "#1A1510",
           }}>
             <img
-              src="/bathroom-bg.jpg"
+              src={room.src}
               alt="My Bathroom"
               style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center", display: "block" }}
             />
@@ -1085,6 +1095,8 @@ export default function BathroomShelf({
         zIndex: 100,
       }}>
         <BathroomScene3D
+          room={room}
+          onRoomChange={chooseRoom}
           onHotspot={(id) => setOpenPanel(id)}
           onExit={() => { setShelfOpen(false); setOpenPanel(null); }}
           fullViewport

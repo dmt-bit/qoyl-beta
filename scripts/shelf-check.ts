@@ -109,6 +109,21 @@ async function main() {
   const s4 = sched.buildShelfSchedule(sp, { todayIso: "2026-12-11", hasPreShampoo: false });
   check("tomorrow's schedule starts a day later", s4.today.date === "2026-12-11");
 
+  console.log("\nBathroom rooms");
+  const rooms = await import("@/lib/bathroomRooms");
+  const fs = await import("node:fs");
+  check("there are several rooms to pick from", rooms.BATHROOM_ROOMS.length >= 7);
+  check("room ids are unique", new Set(rooms.BATHROOM_ROOMS.map((r) => r.id)).size === rooms.BATHROOM_ROOMS.length);
+  check("every room photo and thumbnail exists", rooms.BATHROOM_ROOMS.every((r) => fs.existsSync(`public${r.src}`) && fs.existsSync(`public${r.thumb}`)));
+  check("every ring sits inside its photo", rooms.BATHROOM_ROOMS.every((r) => Object.values(r.spots).every((p) => p.x > 0.05 && p.x < 0.95 && p.y > 0.05 && p.y < 0.95)));
+  check("an unknown saved room falls back to the first", rooms.getRoom("nope").id === rooms.BATHROOM_ROOMS[0].id);
+  const wide = rooms.fitRoom(rooms.getRoom("forest-spa"), 1280, 800);
+  const tall = rooms.fitRoom(rooms.getRoom("forest-spa"), 390, 844);
+  check("a tall phone scrolls sideways and covers the height", tall.scrolls && Math.abs(tall.h - 844) < 1, JSON.stringify(tall));
+  check("a wide screen never leaves gaps", wide.w >= 1280 - 1 && wide.h >= 800 - 1);
+  const pos = rooms.spotPosition(rooms.getRoom("hotel-suite"), "vanity", 390, 844);
+  check("rings stay clear of the top buttons and the bottom bar", pos.y >= 110 && pos.y <= 844 - 150, String(pos.y));
+
   console.log(failed ? `\n${failed} failed` : "\nall passed");
   if (failed) process.exit(1);
 }
