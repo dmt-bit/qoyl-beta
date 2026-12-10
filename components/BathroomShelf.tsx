@@ -14,9 +14,15 @@ const BathroomScene3D = dynamic(() => import("./BathroomScene3D"), { ssr: false 
 const IN_SHOWER_SET  = new Set(["shampoo","conditioner","deep-conditioner","deep conditioner","co-wash","cleanser"]);
 const OUT_SHOWER_SET = new Set(["leave-in","styler","oil","serum","cream","gel","mousse","spray","dry shampoo","dry-shampoo"]);
 
+// Leave-ins (including "Leave-In Conditioner") go on the vanity, not in the
+// shower: they're applied after washing. Checked before the shower rules so
+// a "conditioner" label or name can't pull them into the shower.
+const LEAVE_IN_RE = /leave[\s-]?in/;
+
 function getShelfZone(item: CartItem): "shower" | "vanity" {
   if (item.product_type === "fake_hair" || item.product_type === "tool") return "vanity";
   const labels = (item.secondary_category_labels ?? []).map((l) => l.toLowerCase());
+  if (labels.some((l) => LEAVE_IN_RE.test(l)) || LEAVE_IN_RE.test(item.product_name.toLowerCase())) return "vanity";
   for (const l of labels) {
     if (IN_SHOWER_SET.has(l))  return "shower";
     if (OUT_SHOWER_SET.has(l)) return "vanity";
