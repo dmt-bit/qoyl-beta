@@ -15,7 +15,17 @@ import type { InstallType } from "@/lib/installTypes";
 // itself imply added hair.
 const FAKE_HAIR_INSTALL_TYPES = new Set<InstallType>([
   "sew_in",
+  "quick_weave",
   "glue_tape_wig",
+  "glueless_wig",
+  "headband_wig",
+  "braids_twists",
+  "tape_ins",
+  "microlinks",
+  "fusion_k_tips",
+  "halo",
+  "ponytail_bun",
+  "topper",
   "u_part_wig",
   "closure_frontal_install",
   "clip_ins",
@@ -50,6 +60,16 @@ export function tutorialSearchQuery(installType: InstallType, curlType: string |
   const hairType = curlType ? `${curlType} hair` : "hair";
   const QUERIES: Record<InstallType, string> = {
     glue_tape_wig: `lace front wig install tutorial ${hairType}`,
+    glueless_wig: `glueless wig install tutorial ${hairType}`,
+    headband_wig: `headband wig install tutorial ${hairType}`,
+    quick_weave: `quick weave install tutorial ${hairType}`,
+    braids_twists: `braids with braiding hair tutorial ${hairType}`,
+    tape_ins: `tape in extensions install ${hairType}`,
+    microlinks: `micro link i tip beaded row extensions ${hairType}`,
+    fusion_k_tips: `k tip fusion extensions ${hairType}`,
+    halo: `halo hair extensions tutorial ${hairType}`,
+    ponytail_bun: `drawstring ponytail bun install ${hairType}`,
+    topper: `hair topper how to wear ${hairType}`,
     u_part_wig: `u-part wig install tutorial ${hairType}`,
     closure_frontal_install: `frontal wig install tutorial ${hairType}`,
     sew_in: `sew-in install tutorial ${hairType}`,
@@ -87,6 +107,16 @@ export function tutorialSearchFallbackUrl(installType: InstallType, curlType: st
 // hair underneath still periodically needs.
 export const INSTALL_TYPE_PRIORITY_CATEGORIES: Partial<Record<InstallType, string[]>> = {
   glue_tape_wig: ["styler", "oil", "scalp-treatment"],
+  glueless_wig: ["styler", "oil", "scalp-treatment"],
+  headband_wig: ["styler", "oil", "scalp-treatment"],
+  quick_weave: ["scalp-treatment", "oil"],
+  braids_twists: ["scalp-treatment", "oil", "gel"],
+  tape_ins: ["heat-protectant", "styler"],
+  microlinks: ["heat-protectant", "styler", "oil"],
+  fusion_k_tips: ["heat-protectant", "styler"],
+  halo: ["styler", "heat-protectant", "oil"],
+  ponytail_bun: ["gel", "styler"],
+  topper: ["styler", "heat-protectant"],
   u_part_wig: ["styler", "scalp-treatment", "oil"],
   closure_frontal_install: ["styler", "oil", "scalp-treatment"],
   sew_in: ["scalp-treatment", "oil"],
@@ -139,6 +169,13 @@ const INSTALL_TYPE_CATEGORY_PENALTY = 30;
 
 const INSTALL_TYPE_DEPRIORITIZED_CATEGORIES: Partial<Record<InstallType, string[]>> = {
   glue_tape_wig: ["leave-in", "curl-cream", "gel"],
+  glueless_wig: ["leave-in", "curl-cream", "gel"],
+  headband_wig: ["leave-in", "curl-cream", "gel"],
+  quick_weave: ["leave-in", "curl-cream", "gel"],
+  braids_twists: ["shampoo", "conditioner", "deep-conditioner", "hair-mask"],
+  // Oils near the scalp break down tape adhesive and keratin bonds.
+  tape_ins: ["oil"],
+  fusion_k_tips: ["oil"],
   u_part_wig: ["leave-in", "curl-cream", "gel"],
   closure_frontal_install: ["leave-in", "curl-cream", "gel"],
   sew_in: ["leave-in", "curl-cream", "gel"],

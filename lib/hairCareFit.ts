@@ -17,7 +17,17 @@ export const KIND_LABEL: Record<AddedHairKind, string> = {
   human: "human hair",
 };
 
-const WIG_INSTALLS: InstallType[] = ["glue_tape_wig", "u_part_wig", "custom_wig", "closure_frontal_install"];
+const WIG_INSTALLS: InstallType[] = [
+  "glue_tape_wig",
+  "glueless_wig",
+  "headband_wig",
+  "u_part_wig",
+  "custom_wig",
+  "closure_frontal_install",
+];
+// Wefts and strand extensions that get washed and heat-styled like your own hair.
+const WEFT_INSTALLS: InstallType[] = ["clip_ins", "sew_in", "quick_weave", "tape_ins", "microlinks", "fusion_k_tips", "halo", "topper"];
+const isWeft = (c: CareContext) => c.installType != null && WEFT_INSTALLS.includes(c.installType);
 
 /**
  * Which material the look is built on. The person's own answer wins, then the
@@ -78,7 +88,7 @@ export function applyCareCategories(categories: string[], kind: AddedHairKind | 
   } else {
     // Human hair is cared for like your own: moisture, heat protection, a clean scalp.
     add.push("leave-in", "scalp-treatment");
-    if (isWig(ctx) || ctx.installType === "clip_ins" || ctx.installType === "sew_in" || ctx.heatStyled) {
+    if (isWig(ctx) || isWeft(ctx) || ctx.heatStyled) {
       add.push("heat-protectant");
     }
     if (isWig(ctx)) add.push("wig-care");
@@ -134,7 +144,7 @@ export function materialModifier(
   // Human hair
   let delta = 0;
   let reason: string | null = null;
-  if (has(name, HEAT_PRODUCT) && (ctx.heatStyled || isWig(ctx) || ctx.installType === "clip_ins" || ctx.installType === "sew_in")) {
+  if (has(name, HEAT_PRODUCT) && (ctx.heatStyled || isWig(ctx) || isWeft(ctx))) {
     delta += 10;
     reason = "Protects human hair from heat tools";
   }

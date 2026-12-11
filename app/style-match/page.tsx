@@ -23,7 +23,7 @@ import {
   type HairAdditionPreference,
 } from "@/lib/hairAdditionPreference";
 import type { StyleTranslation } from "@/lib/styleTranslations";
-import { installOptionsFor, installTypeLabel, type InstallType } from "@/lib/installTypes";
+import { groupedInstallOptions, installTypeLabel, type InstallType } from "@/lib/installTypes";
 import {
   resolveRequiresFakeHair,
   tutorialSearchFallbackUrl,
@@ -69,6 +69,10 @@ type DetectedStyle = {
   is_protective_style?: boolean;
   requires_fake_hair: boolean;
   fake_hair_type: string | null;
+  // How the analysis reads this look as built with added hair (lib/
+  // installTypes.ts values, most likely first) - shown first on the
+  // install question.
+  install_methods?: string[];
   accessories_visible: string[];
   estimated_time: string;
   difficulty: string;
@@ -2427,20 +2431,37 @@ function StyleMatchContent() {
           <div>
             <h2 className="font-serif text-2xl font-semibold text-dark">How do you want to install this look?</h2>
             <p className="mt-2 text-sm text-dark/60">
-              This style needs added hair - we&apos;ll match the right product and tutorial to how you&apos;re
-              installing it.
+              Every way to wear added hair is here - we&apos;ll match the right hair, products and tutorial to how
+              you&apos;re installing it.
             </p>
-            <div className="mt-6 space-y-3">
-              {installOptionsFor(matchedCatalogStyle?.install_types).map((option) => (
-                <SelectableCard
-                  key={option.value}
-                  label={option.label}
-                  subtext={option.subtext}
-                  selected={selectedInstallType === option.value}
-                  onClick={() => setSelectedInstallType(option.value)}
-                />
-              ))}
-            </div>
+            {(() => {
+              const { best, groups } = groupedInstallOptions([
+                ...(detected.install_methods ?? []),
+                ...(matchedCatalogStyle?.install_types ?? []),
+              ]);
+              const section = (title: string, options: typeof best, key: string) => (
+                <div key={key} className="mt-6">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-bronze">{title}</p>
+                  <div className="mt-2 space-y-3">
+                    {options.map((option) => (
+                      <SelectableCard
+                        key={option.value}
+                        label={option.label}
+                        subtext={option.subtext}
+                        selected={selectedInstallType === option.value}
+                        onClick={() => setSelectedInstallType(option.value)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+              return (
+                <>
+                  {best.length > 0 && section("Best for this look", best, "best")}
+                  {groups.map((g) => section(g.label, g.options, g.group))}
+                </>
+              );
+            })()}
             <button
               type="button"
               onClick={() => selectedInstallType && chooseInstallType(selectedInstallType)}

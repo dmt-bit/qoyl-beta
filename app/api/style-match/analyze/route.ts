@@ -143,6 +143,15 @@ If a face is clearly visible in the image, identify the face shape:
 - oblong: longer than wide, similar width throughout
 If this is an inspiration photo (hair from behind, celebrity photo, or no face visible) return "unknown". Never guess - "unknown" is correct when uncertain.
 
+ADDED HAIR - read how the look is built, not just what it looks like:
+- Wigs: a visible lace line, a perfectly even hairline or part, density that is uniform from root to end -> lace front (glue_tape_wig), glueless_wig, headband_wig (a band covers the hairline), u_part_wig (some of the person's own hair is left out at the part)
+- closure/frontal: a natural-looking part or hairline made of added hair (closure_frontal_install)
+- Weaves: sleek wefts with leave-out at the crown or edges -> sew_in; very flat, bonded look with short-term styling -> quick_weave
+- Braids/twists/locs made with extension hair strand by strand -> braids_twists; the same looks installed in rows of pre-made pieces looped through cornrows -> crochet
+- Strand extensions adding length or fullness to otherwise loose hair -> tape_ins, microlinks (incl. i-tips and beaded rows), fusion_k_tips, clip_ins, halo
+- A ponytail or bun far fuller or longer than the rest of the hair -> ponytail_bun; added crown volume only -> topper
+If the look needs no added hair, install_methods is [].
+
 NATURAL HAIR COLOR:
 Describe the visible hair color in plain language.
 Focus on the natural hair, not extensions or wig color if those are clearly artificial.
@@ -184,7 +193,8 @@ function buildAnalysisInstructions(opts: {
     `"braid_type": "box/knotless/cornrow/goddess/tribal/micro/senegalese-twist/passion-twist/marley-twist/spring-twist - only if braids/twists using this technique are visible, else null"`,
     `"is_protective_style": true/false - true for any braid/twist/loc/wig/weave style`,
     `"requires_fake_hair": true/false`,
-    `"fake_hair_type": "type or null"`,
+    `"fake_hair_type": "the specific added hair - material and texture, e.g. 'pre-stretched kanekalon braiding hair', 'water wave crochet hair', 'body wave human hair bundles', 'kinky straight human hair' - or null"`,
+    `"install_methods": "array of 1-3 of these exact values, most likely first, for how this look is (or would usually be) done with added hair: glue_tape_wig, glueless_wig, headband_wig, u_part_wig, closure_frontal_install, sew_in, quick_weave, braids_twists, crochet, tape_ins, microlinks, fusion_k_tips, clip_ins, halo, ponytail_bun, topper - [] if the look needs no added hair"`,
     `"accessories_visible": []`,
     `"estimated_time": "X hours"`,
     `"difficulty": "beginner/intermediate/advanced"`,
@@ -244,6 +254,7 @@ type DetectedStyle = {
   is_protective_style: boolean;
   requires_fake_hair: boolean;
   fake_hair_type: string | null;
+  install_methods?: string[];
   accessories_visible: string[];
   estimated_time: string;
   difficulty: string;
