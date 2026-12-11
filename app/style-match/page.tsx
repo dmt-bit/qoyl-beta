@@ -18,6 +18,7 @@ import { supabase } from "@/lib/supabase";
 import { logMlEvent } from "@/lib/mlEvents";
 import { lookupCityState } from "@/lib/zipLookup";
 import {
+  DEEP_MATCH_HAIR_ADDITION_OPTIONS,
   type DeepMatchHairAdditionPreference,
   type HairAdditionPreference,
 } from "@/lib/hairAdditionPreference";
@@ -113,6 +114,11 @@ type StyleRow = {
 
 type LengthDifference = "same" | "longer" | "shorter";
 type InvolvesExtensions = "none" | "braiding_hair" | "sew_in" | "wig" | "not_sure";
+// The first Style Match question: wear the look with added hair
+// (extensions, braiding hair, wigs - sourced from Qoyl's partner hair
+// brands) or with the user's own hair only (any look, adapted so it
+// needs no added hair).
+type WearWith = "added_hair" | "own_hair";
 
 type PageState =
   | "landing"
@@ -601,7 +607,7 @@ function StyleMatchContent() {
     const prefill = searchParams.get("prefill");
     if (prefill) {
       setTextDescription(prefill);
-      setDeepStep(1);
+      setDeepStep(0);
       setPageState("deepSurvey");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -630,7 +636,7 @@ function StyleMatchContent() {
   }, [searchParams]);
 
   // Style survey state - every match goes through this now (Part 2)
-  const [deepStep, setDeepStep] = useState(1);
+  const [deepStep, setDeepStep] = useState(0);
   const [colorMatch, setColorMatch] = useState<boolean | null>(null);
   const [lengthDifference, setLengthDifference] = useState<LengthDifference | null>(null);
   const [wantsLengthExtensions, setWantsLengthExtensions] = useState(true);
@@ -638,8 +644,20 @@ function StyleMatchContent() {
   const [deepMatchHairPreference, setDeepMatchHairPreference] =
     useState<DeepMatchHairAdditionPreference | null>(null);
   const [translateForHairType, setTranslateForHairType] = useState<boolean | null>(null);
+  const [wearWith, setWearWith] = useState<WearWith | null>(null);
 
   const [detected, setDetected] = useState<DetectedStyle | null>(null);
+  // What the survey answer means for hair recommendations this match:
+  // own hair -> natural_hair_only (hides the added-hair section and
+  // suggests achievable alternatives); added hair -> the hair kind they
+  // picked (null = fall back to the profile default).
+  const surveyHairPreference: HairAdditionPreference | null =
+    wearWith === "own_hair" ? "natural_hair_only" : deepMatchHairPreference;
+  // Own-hair matches never ask how to install added hair.
+  const needsInstallType = Boolean(detected?.requires_fake_hair) && wearWith !== "own_hair";
+  // Survey steps in order: 0 wear with, 1 adapt or as-is (skipped for own
+  // hair), 2 color, 3 length.
+  const surveySteps = wearWith === "own_hair" ? [0, 2, 3] : [0, 1, 2, 3];
   const [matchId, setMatchId] = useState<string | null>(null);
   const [savedStyleId, setSavedStyleId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -680,7 +698,7 @@ function StyleMatchContent() {
   // otherwise go straight to results (unchanged behavior for every style that
   // doesn't need it).
   function confirmAndContinue() {
-    if (detected?.requires_fake_hair && !selectedInstallType) {
+    if (needsInstallType && !selectedInstallType) {
       setPageState("installType");
     } else {
       setPageState("results");
@@ -766,13 +784,14 @@ function StyleMatchContent() {
     setImageFile(null);
     setImagePreviewUrl(null);
     setTextDescription("");
-    setDeepStep(1);
+    setDeepStep(0);
     setColorMatch(null);
     setLengthDifference(null);
     setWantsLengthExtensions(true);
     setInvolvesExtensions(null);
     setDeepMatchHairPreference(null);
     setTranslateForHairType(null);
+    setWearWith(null);
     setActiveTab("tutorials");
     setInternalTutorials([]);
     setYoutubeVideos([]);
@@ -873,9 +892,11 @@ function StyleMatchContent() {
             match_mode: "deep",
             color_match: Boolean(colorMatch),
             length_difference: lengthDifference,
-            involves_extensions: involvesExtensions,
-            hair_addition_preference:
-              involvesExtensions && involvesExtensions !== "none" ? deepMatchHairPreference : null,
+            involves_extensions:
+              wearWith === "own_hair" ? "none" : wearWith === "added_hair" ? "not_sure" : involvesExtensions,
+            // style_matches only accepts the added-hair kinds here (no
+            // natural_hair_only - see supabase/hair_addition_preference.sql).
+            hair_addition_preference: wearWith === "added_hair" ? deepMatchHairPreference : null,
             translated_for_hair_type: Boolean(translateForHairType),
           }),
         });
@@ -1025,7 +1046,11 @@ function StyleMatchContent() {
         return;
       }
 
-      const detectedStyle = data as DetectedStyle;
+      // "With added hair" makes any look an added-hair look (a wig, sew-in
+      // or clip-ins work on any style), so the hair section, partner hair
+      // matches and the install question always show for it.
+      const detectedStyle: DetectedStyle =
+        wearWith === "added_hair" ? { ...(data as DetectedStyle), requires_fake_hair: true } : (data as DetectedStyle);
 
       // A style with no alternative_style has nothing to disambiguate
       // against regardless of what confidence says - straight to
@@ -1060,6 +1085,7 @@ function StyleMatchContent() {
     const deepFields = {
       color_match: colorMatch === true,
       translate_for_hair_type: translateForHairType === true,
+      own_hair_only: wearWith === "own_hair",
       curl_type: hairProfile?.curl_type ?? null,
     };
     analyze({ input_type: "photo", image_base64: base64, image_media_type: mediaType, ...deepFields }, "photo");
@@ -1070,6 +1096,7 @@ function StyleMatchContent() {
     const deepFields = {
       color_match: colorMatch === true,
       translate_for_hair_type: translateForHairType === true,
+      own_hair_only: wearWith === "own_hair",
       curl_type: hairProfile?.curl_type ?? null,
     };
     analyze({ input_type: "text", text: textDescription, ...deepFields }, "text");
@@ -1078,7 +1105,7 @@ function StyleMatchContent() {
   // Every style match now goes through the full survey - always route
   // to it instead of analyzing directly.
   function handlePrimarySubmit() {
-    setDeepStep(1);
+    setDeepStep(0);
     setPageState("deepSurvey");
   }
 
@@ -1120,7 +1147,7 @@ function StyleMatchContent() {
       try {
         const family = curlFamily(curlType);
         const tutorialHairPreference: HairAdditionPreference | null =
-          deepMatchHairPreference ??
+          surveyHairPreference ??
           (hairProfile?.hair_addition_preference as HairAdditionPreference | null) ??
           null;
         const postsParams = new URLSearchParams({ style_name: detected!.style_name });
@@ -1196,7 +1223,7 @@ function StyleMatchContent() {
         // profile-level default, since a client might prefer human hair
         // generally but pick synthetic for one particular style.
         const resolvedHairPreference: HairAdditionPreference | null =
-          deepMatchHairPreference ??
+          surveyHairPreference ??
           (hairProfile?.hair_addition_preference as HairAdditionPreference | null) ??
           null;
 
@@ -1289,7 +1316,7 @@ function StyleMatchContent() {
 
   useEffect(() => {
     if (cartBuiltRef.current || !shoppingList || !matchId) return;
-    if (detected?.requires_fake_hair && !selectedInstallType) return;
+    if (needsInstallType && !selectedInstallType) return;
     // Wait for tutorials so the look carries the best-ranked video.
     if (tutorialsLoading) return;
 
@@ -1303,7 +1330,9 @@ function StyleMatchContent() {
         shopping_list: shoppingList,
         tutorial: youtubeVideos[0] ?? null,
         install_type: selectedInstallType,
-        requires_fake_hair: resolveRequiresFakeHair(detected?.requires_fake_hair ?? false, selectedInstallType),
+        requires_fake_hair:
+          wearWith !== "own_hair" &&
+          resolveRequiresFakeHair(detected?.requires_fake_hair ?? false, selectedInstallType),
         demo: isDemoMode(),
       }),
     })
@@ -1314,7 +1343,7 @@ function StyleMatchContent() {
         setCartItems(data.items ?? []);
       })
       .catch((err) => console.error("[style-match] cart assembly failed:", err));
-  }, [shoppingList, matchId, detected, selectedInstallType, user, youtubeVideos, tutorialsLoading]);
+  }, [shoppingList, matchId, detected, selectedInstallType, user, youtubeVideos, tutorialsLoading, needsInstallType, wearWith]);
 
   async function handleComplete() {
     if (!user || !detected || !matchId || completedRef.current) return;
@@ -1465,7 +1494,7 @@ function StyleMatchContent() {
   // box and leaves the user to submit it themselves.
   function handleInspoCardTap(style: StyleRow) {
     setTextDescription(style.name);
-    setDeepStep(1);
+    setDeepStep(0);
     setPageState("deepSurvey");
   }
 
@@ -1628,7 +1657,7 @@ function StyleMatchContent() {
             // use the alt text if available, otherwise a generic prompt
             // that will go through the deep survey just like any other match.
             setTextDescription(img.alt_text ?? "this hairstyle look");
-            setDeepStep(1);
+            setDeepStep(0);
             setPageState("deepSurvey");
           }}
         />
@@ -1764,12 +1793,97 @@ function StyleMatchContent() {
           <div>
             <button
               type="button"
-              onClick={() => (deepStep === 1 ? setPageState("landing") : setDeepStep((s) => s - 1))}
+              onClick={() => {
+                const i = surveySteps.indexOf(deepStep);
+                if (i <= 0) setPageState("landing");
+                else setDeepStep(surveySteps[i - 1]);
+              }}
               className="text-xs text-dark/50 underline underline-offset-2 hover:text-dark/70"
             >
               ← Back
             </button>
-            <p className="mt-3 text-xs font-semibold uppercase tracking-widest text-bronze">Step {deepStep} of 3</p>
+            <p className="mt-3 text-xs font-semibold uppercase tracking-widest text-bronze">
+              Step {Math.max(1, surveySteps.indexOf(deepStep) + 1)} of {surveySteps.length}
+            </p>
+
+            {deepStep === 0 && (
+              <div className="mt-4">
+                <h2 className="font-serif text-2xl font-semibold text-dark">
+                  How do you want to wear this style?
+                </h2>
+                <p className="mt-2 text-sm text-dark/60">
+                  Any look is possible - with added hair, or adapted for your own hair.
+                </p>
+                <div className="mt-4 space-y-3">
+                  <SelectableCard
+                    icon={
+                      <span className="inline-block rounded-full bg-bronze/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-bronze2">
+                        Qoyl partner hair
+                      </span>
+                    }
+                    label="With added hair"
+                    subtext="Extensions, braiding hair or a wig. Get the exact look - we match hair from Qoyl's partner brands to your color and length."
+                    selected={wearWith === "added_hair"}
+                    onClick={() => {
+                      setWearWith("added_hair");
+                      if (!deepMatchHairPreference) {
+                        const profilePref = hairProfile?.hair_addition_preference as HairAdditionPreference | null;
+                        setDeepMatchHairPreference(
+                          profilePref && profilePref !== "natural_hair_only" ? profilePref : "no_preference"
+                        );
+                      }
+                    }}
+                  />
+                  <SelectableCard
+                    label="With my own hair"
+                    subtext="No added hair. We'll adapt the look so you can get it with your natural hair."
+                    selected={wearWith === "own_hair"}
+                    onClick={() => setWearWith("own_hair")}
+                  />
+                </div>
+                {wearWith === "added_hair" && (
+                  <div className="mt-4">
+                    <p className="text-xs font-semibold uppercase tracking-widest text-dark/50">What kind of hair?</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {DEEP_MATCH_HAIR_ADDITION_OPTIONS.map((o) => (
+                        <button
+                          key={o.value}
+                          type="button"
+                          onClick={() => setDeepMatchHairPreference(o.value)}
+                          className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                            deepMatchHairPreference === o.value
+                              ? "border-bronze bg-bronze text-cream"
+                              : "border-bronze/40 text-bronze2"
+                          }`}
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    // Own hair: adapting the look to their hair is the whole
+                    // point, so the "adapt or as-is" step is skipped, and
+                    // length is never solved with extensions.
+                    if (wearWith === "own_hair") {
+                      setTranslateForHairType(true);
+                      setWantsLengthExtensions(false);
+                      setDeepStep(2);
+                    } else {
+                      setWantsLengthExtensions(true);
+                      setDeepStep(1);
+                    }
+                  }}
+                  disabled={wearWith === null}
+                  className="mt-6 w-full bg-bronze py-3 text-sm font-semibold text-cream transition-colors hover:bg-bronze2 disabled:opacity-40"
+                >
+                  Continue →
+                </button>
+              </div>
+            )}
 
             {deepStep === 1 && (
               <div className="mt-4">
@@ -1841,7 +1955,18 @@ function StyleMatchContent() {
                   <SelectableCard label="Longer than mine" selected={lengthDifference === "longer"} onClick={() => setLengthDifference("longer")} />
                   <SelectableCard label="Shorter than mine" selected={lengthDifference === "shorter"} onClick={() => setLengthDifference("shorter")} />
                 </div>
-                {lengthDifference === "longer" && (
+                {lengthDifference === "longer" && wearWith === "own_hair" && (
+                  <p className="mt-4 border-l-2 border-bronze bg-warm/10 px-4 py-3 text-sm leading-relaxed text-dark/90">
+                    Growing to this length takes time - we&apos;ll show you the closest version you can do at your
+                    current length.
+                  </p>
+                )}
+                {lengthDifference === "longer" && wearWith === "added_hair" && (
+                  <p className="mt-4 border-l-2 border-bronze bg-warm/10 px-4 py-3 text-sm leading-relaxed text-dark/90">
+                    Your added hair covers the length - we&apos;ll match hair long enough for this look.
+                  </p>
+                )}
+                {lengthDifference === "longer" && wearWith === null && (
                   <div className="mt-4 border-l-2 border-bronze bg-warm/10 px-4 py-3">
                     <p className="text-sm leading-relaxed text-dark/90">
                       Growing to this length takes time. Want us to include extension options to get the look now?
@@ -3216,7 +3341,7 @@ function StyleMatchContent() {
               browseModalImage?.alt_text ?? "this hairstyle look"
             );
             setBrowseModalImage(null);
-            setDeepStep(1);
+            setDeepStep(0);
             setPageState("deepSurvey");
           }}
         />
