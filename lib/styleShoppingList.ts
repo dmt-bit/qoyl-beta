@@ -1335,7 +1335,7 @@ export async function buildStyleShoppingList(input: {
     fakeHairPricingNote:
       showFakeHairSection && preference === "human_hair_only" ? HUMAN_HAIR_PRICING_NOTE : null,
     naturalHairAlternativeNote: hideForNaturalHairOnly
-      ? "This style is typically done with added hair. Here are natural hair alternatives you might consider:"
+      ? "This look is usually done with added hair. To get it with your own hair, these are the closest versions - or start a new match with added hair for the exact look:"
       : null,
     naturalHairAlternativeStyles: hideForNaturalHairOnly
       ? suggestNaturalHairAlternatives(input.styleName, input.styleDescription)

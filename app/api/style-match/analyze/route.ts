@@ -166,6 +166,7 @@ function buildAnalysisInstructions(opts: {
   colorMatch: boolean;
   translateForHairType: boolean;
   curlType: string | null;
+  ownHairOnly: boolean;
 }): string {
   const fields = [
     `"style_name": "MUST be EXACTLY one of the following style names, copied verbatim (case-sensitive): Wash and Go, Twist Out, Braid Out, Box Braids, Knotless Braids, Faux Locs, Passion Twists, Goddess Braids, Locs, Bantu Knots, High Puff, TWA, Silk Press, Blowout, Beach Waves, French Braid, Dutch Braid, Space Buns, Sleek Bun, Diffused Waves, Flexi Rod Set, Flat Twist Out, Pineapple Updo, Baby Bangs, Curtain Bangs, Micro Bangs, Blunt Bangs, Side Swept Bangs, Wispy Bangs. Choose the CLOSEST match from this list — no other values are allowed. Name the PRIMARY defining feature only; do NOT append secondary features."`,
@@ -195,7 +196,14 @@ function buildAnalysisInstructions(opts: {
   if (opts.colorMatch) {
     fields.push(`"detected_color": "primary color shown/described, or null"`);
   }
-  if (opts.translateForHairType) {
+  if (opts.ownHairOnly) {
+    // The user chose "with my own hair" up front - the translation has to
+    // get them the look with NO added hair (no extensions, braiding hair,
+    // wigs or clip-ins), even for a style normally done with added hair.
+    fields.push(
+      `"hair_type_translation": "how to get this look on ${opts.curlType ?? "the user's"} hair using ONLY their own natural hair - no extensions, braiding hair, wigs or clip-ins; if the look normally uses added hair, describe the closest version they can do with their own hair - 1-2 sentences max"`
+    );
+  } else if (opts.translateForHairType) {
     fields.push(
       `"hair_type_translation": "how this translates onto ${opts.curlType ?? "the user's"} hair - 1-2 sentences max"`
     );
@@ -288,6 +296,7 @@ export async function POST(request: Request) {
     color_match,
     translate_for_hair_type,
     curl_type,
+    own_hair_only,
   }: {
     input_type?: "photo" | "text";
     image_base64?: string;
@@ -296,6 +305,7 @@ export async function POST(request: Request) {
     color_match?: boolean;
     translate_for_hair_type?: boolean;
     curl_type?: string | null;
+    own_hair_only?: boolean;
   } = body;
 
   console.log("[style-match/analyze] Request type:", input_type);
@@ -304,6 +314,7 @@ export async function POST(request: Request) {
     colorMatch: Boolean(color_match),
     translateForHairType: Boolean(translate_for_hair_type),
     curlType: curl_type ?? null,
+    ownHairOnly: Boolean(own_hair_only),
   });
 
   let messageContent: unknown[];
