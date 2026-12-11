@@ -243,7 +243,11 @@ export const SAMPLE_HAIR: SampleHairProduct[] = [
 // (a ponytail, say) only join when the style name asks for them.
 const PRIMARY_KINDS: Partial<Record<InstallType, SampleHairKind[]>> = {
   sew_in: ["bundles"],
+  quick_weave: ["bundles"],
+  ponytail_bun: ["ponytail"],
   glue_tape_wig: ["wig"],
+  glueless_wig: ["wig"],
+  headband_wig: ["wig"],
   u_part_wig: ["wig"],
   custom_wig: ["wig"],
   closure_frontal_install: ["wig", "bundles"],
@@ -251,7 +255,14 @@ const PRIMARY_KINDS: Partial<Record<InstallType, SampleHairKind[]>> = {
   crochet: ["crochet"],
 };
 
-const WIG_INSTALLS: InstallType[] = ["glue_tape_wig", "u_part_wig", "custom_wig", "closure_frontal_install"];
+const WIG_INSTALLS: InstallType[] = [
+  "glue_tape_wig",
+  "glueless_wig",
+  "headband_wig",
+  "u_part_wig",
+  "custom_wig",
+  "closure_frontal_install",
+];
 
 export function isWigInstall(installType: InstallType | null): boolean {
   return installType != null && WIG_INSTALLS.includes(installType);
@@ -264,9 +275,13 @@ export function sampleSuitsStyle(p: SampleHairProduct, styleName: string, instal
 } {
   const style = styleName.toLowerCase();
   const wordHit = p.styleWords.some((w) => style.includes(w));
-  const installHit = installType != null && p.installTypes.includes(installType);
+  // A sample made for the same kind of install counts too (a wig sample
+  // tagged for lace fronts suits a glueless or headband wig just as well).
+  const installHit =
+    installType != null &&
+    (p.installTypes.includes(installType) || (PRIMARY_KINDS[installType] ?? []).includes(p.kind));
   // A chosen install narrows the field: wigs only get wig hair, clip-ins get clip-ins.
-  if (installType && (isWigInstall(installType) || installType === "clip_ins" || installType === "sew_in" || installType === "crochet")) {
+  if (installType && (isWigInstall(installType) || installType === "clip_ins" || installType === "sew_in" || installType === "quick_weave" || installType === "ponytail_bun" || installType === "crochet")) {
     const primary = (PRIMARY_KINDS[installType] ?? []).includes(p.kind);
     return { exact: installHit && wordHit, eligible: installHit && (primary || wordHit) };
   }
