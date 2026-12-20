@@ -1,0 +1,82 @@
+{
+  "version": "copy-v0-DRAFT",
+  "status": "DRAFT: not approved by Daily",
+  "attract": {
+    "headline": "Step into the Qoyl photo booth.",
+    "body": "Take home your photo. Then pick a look you love. We'll match products to YOUR hair profile.",
+    "tagline": "Every hair type, straight to coily.",
+    "cta": "Tap to start",
+    "pricePaid": "{price} a strip",
+    "priceFree": "Free today"
+  },
+  "email": {
+    "title": "Where should we send your photos?",
+    "body": "We'll email your digital strip and your Style Match.",
+    "confirmTitle": "Is this right?",
+    "confirmYes": "Yes, that's me",
+    "confirmEdit": "Fix it",
+    "invalid": "That email doesn't look quite right. Check for typos?"
+  },
+  "consent": {
+    "title": "Before we take your photo",
+    "agePrompt": "Are you under 18?",
+    "ageYes": "Yes",
+    "ageNo": "No",
+    "under13Prompt": "Is the guest under 13?",
+    "under13Block": "We can't take photos of guests under 13 at the booth yet. Thanks for stopping by!",
+    "guardianTitle": "Parent or guardian, this part's for you",
+    "guardianName": "Your full name",
+    "guardianRelationship": "Your relationship to the guest",
+    "guardianConfirm": "I'm this guest's parent or legal guardian and I'm giving consent for them.",
+    "continue": "Continue",
+    "decline": "No thanks, exit",
+    "declined": "No problem. Nothing was saved. Have a great day!"
+  },
+  "intake": {
+    "title": "Tell us about your hair",
+    "hairType": "What's your hair type?",
+    "porosity": "How does your hair take in water?",
+    "goal": "What's your style goal?",
+    "next": "Next"
+  },
+  "style": {
+    "title": "Pick one look for your strip",
+    "body": "Your whole strip is a photoshoot in this look.",
+    "next": "Use this look"
+  },
+  "pay": {
+    "title": "Ready when you are",
+    "tapToPay": "Tap to pay {price}",
+    "processing": "Processing…",
+    "failed": "That didn't go through. Your picks are saved, so try again."
+  },
+  "capture": {
+    "prep": "Tip: a wig cap or hair cap gives the best look.",
+    "start": "Start",
+    "shotOf": "Shot {n} of {total}",
+    "keep": "Keep it",
+    "retake": "Retake",
+    "cameraError": "We can't reach the camera. Ask a Qoyl team member for help."
+  },
+  "output": {
+    "title": "Your strip is ready!",
+    "printing": "Printing your strip…",
+    "printFailed": "The printer needs a minute, so your digital strip is on its way to your email.",
+    "emailed": "We sent your digital strip to {email}.",
+    "scan": "Scan to see your Style Match and shop your look on your phone.",
+    "done": "Done"
+  },
+  "strip": {
+    "match": "My match: {style}",
+    "site": "qoyl.live",
+    "printBack": "Your photo. Thank you from Qoyl."
+  },
+  "common": {
+    "startOver": "Start over",
+    "back": "Back"
+  },
+  "disclosure": {
+    "cart": "Qoyl earns a fee on Style Match cart orders, and some links are affiliate links. Neither ever changes a match rating.",
+    "fulfillmentFee": "A 10% fulfillment fee applies to Style Match cart orders. [OPEN DECISION: who pays it]"
+  }
+}

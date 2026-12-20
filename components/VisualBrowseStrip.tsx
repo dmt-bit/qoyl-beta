@@ -249,7 +249,7 @@ export function BrowseImageModal({
               </span>
             </span>
             <span className="font-mono lowercase text-dark/40" style={{ fontSize: "10px" }}>
-              AI preview
+              Virtual preview
             </span>
           </button>
 

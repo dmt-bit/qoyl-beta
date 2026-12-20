@@ -1,0 +1,31 @@
+{
+  "version": "consent-v0-DRAFT",
+  "status": "DRAFT: for lawyer review. Not approved.",
+  "boxes": {
+    "a1": {
+      "label": "Take my photo so I can get a copy.",
+      "required": true
+    },
+    "a2": {
+      "label": "Use my photo to create my Style Match.",
+      "required": false,
+      "featureFlag": "BOOTH_PHOTO_TO_STYLE_MATCH"
+    },
+    "b": {
+      "label": "Qoyl may post my photo on @clubqoyl social accounts.",
+      "required": false,
+      "adultsOnly": true
+    },
+    "c": {
+      "label": "Share my photo with {host}.",
+      "required": false,
+      "eventModeOnly": true
+    }
+  },
+  "minorBoxes": {
+    "a1": "Take my child's photo so we can get a copy.",
+    "a2": "Use my child's photo to create a Style Match on my account.",
+    "c": "Share my child's photo with {host}."
+  },
+  "footer": "You can ask us to delete your photos anytime at hey@qoyl.live. We remove them within [PLACEHOLDER] days."
+}

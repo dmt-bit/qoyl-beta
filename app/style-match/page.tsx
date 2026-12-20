@@ -456,7 +456,7 @@ function StyleGuidePanel({
                 <p className="text-[10px] text-dark/30">
                   {guide.source === "chapters"
                     ? "Steps based on video chapters."
-                    : "AI-generated guide based on video content."}
+                    : "Guide written by Qoyl's matching system from the video."}
                   {" "}
                   <a
                     href={`https://www.youtube.com/watch?v=${videoId}`}
@@ -2530,7 +2530,7 @@ function StyleMatchContent() {
                       className="font-mono uppercase text-white/60"
                       style={{ fontSize: "9px", letterSpacing: "0.1em" }}
                     >
-                      AI preview
+                      Virtual preview
                     </span>
                     <svg
                       width="22"

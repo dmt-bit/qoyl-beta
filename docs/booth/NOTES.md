@@ -1,7 +1,7 @@
 # Style Match Photo Booth: build notes
 
 Branch: `booth-phase1`. Nothing here is deployed. No real emails, charges or production data.
-Last updated: Dec 20, 2026.
+Last updated: Dec 20, 2026 (first build pass).
 
 ## 1. Repo check against brief §2 (commit 8122d0d, Dec 11)
 
@@ -74,12 +74,76 @@ Last updated: Dec 20, 2026.
 12. Offline service worker and encrypted queue.
 13. Copy lint, the 5 "AI" fixes, and acceptance tests (§8 of the brief) as Playwright plus unit tests.
 
-## 4. Blocked / needs Daily
+## 4. Decisions so far (Daily, Dec 20)
 
-- **admin-signin hole** (not booth-specific, but the booth's email linking can't safely build on it).
-- **A dev Supabase project's keys.** Production is paused and this workspace has no `.env`. Without dev keys, everything is built and unit-tested against mocks, and the flow is clicked through with stubbed APIs.
+- Booth lives at `/booth` inside qoyl-beta.
+- An email that already has an account is attached only after the guest clicks the emailed link.
+- Daily will provide dev Supabase keys.
+- The `admin-signin` fix waits until after the booth (it's still open, see §1).
+
+## 5. Built so far
+
+| Piece | Where | Status |
+|---|---|---|
+| Flags and config (all off by default) | `lib/booth/config.ts` | Done |
+| DRAFT copy and consent text, versioned | `content/booth/*.v0-DRAFT.json` | Done, needs Daily + lawyer |
+| State machine + 10 unit tests | `lib/booth/machine.ts`, `npm run booth:test` | Done |
+| Providers: simulated card reader, reference-card try-on, outbox email (Resend behind flag) | `lib/booth/providers.ts` | Done |
+| Store: in-memory (dev) and Supabase | `lib/booth/store.ts` | Memory tested; Supabase written, untested until dev keys |
+| Migration (not run) | `supabase/migrations/20261220_booth.sql` | Ready for review |
+| API: config, kiosk pairing, session(+consent), intake, styles, style, pay, capture-upload, compose, deliver, reset, staff, claim | `app/api/booth/*` | Done |
+| Kiosk UI: attract, email + on-screen keyboard, consent + guardian + under-13 block, 3-tap intake, style grid, pay, 4-cut camera with retakes, strip + QR, print, output, staff panel | `app/booth/*` | Done |
+| Guest result page (QR = view only; email link can claim) | `app/booth/r/[token]` | Done |
+| Site chrome off on /booth (no nav, no auth provider, no site SW) | `components/SiteChrome.tsx` | Done |
+| 5 "AI" labels fixed; copy lint | `npm run copy:lint` | Done |
+
+**Checks run (mock store, Chrome with a fake camera):** 24 guest-flow checks and 26 server-rule checks, all passing. They cover: no camera before consent, decline stores nothing, minors get no social option and need a guardian, under-13 is blocked, repeated pay taps charge once, one email per session, the QR link can't claim an account, signed media URLs, delete-by-session purges everything, and back-to-back guests leave no local trace.
+
+Design changes from the brief (all small):
+- The session is created when consent is given, not at the email step, so "decline stores nothing" holds.
+- `/compose` creates the QR link before the strip is drawn. The strip itself is composed on the kiosk and uploaded via `/capture-upload` (kind `strip`).
+- Two link types: the QR "view" link (read-only) and the emailed "claim" link (only it can attach to an existing account, and only by a button press, so email scanners can't trigger it).
+
+## 6. Not built yet (Phase 1 remainder)
+
+1. Offline: booth-only service worker + encrypted IndexedDB queue (flag `BOOTH_OFFLINE_SW`).
+2. Cron that deletes media past `delete_after` and retries failed jobs.
+3. Switching event/frame/paid-free from the staff panel (needs `booth_events` wired to the kiosk). Today these are deployment settings.
+4. A real payment provider (open decision). The pay route's in-process lock covers one server; the provider idempotency key covers the rest.
+5. Running the Supabase store against the dev project once keys arrive.
+
+## 7. Blocked / needs Daily
+
+- **admin-signin hole** (not booth-specific). Also note: a booth guest who later signs in at `/auth` goes through that route today.
 - Open decisions 1 to 11 in the brief.
+- Marketing pages `/ai`, `/for-brands`, `/for-stylists` and the footer still say "AI". Outside the booth scope; flagging only.
 
-## 5. Placeholders still open
+## 8. Settings (env)
 
-Inactivity timeout seconds · shots per strip (default 4) · retake count (default 1) · strip size/DPI · printer model · kiosk hardware · payment provider · try-on provider and retention · media retention period · deletion SLA days · offline queue expiry hours · host/event name · frame designs · final consent text (lawyer) · BIPA review · COPPA policy · who pays the 10% fee · price (default $5) · codebase placement.
+```
+BOOTH_ENABLED=true                 # master switch; /booth 404s without it
+BOOTH_KIOSK_SECRET=<32+ random chars>
+BOOTH_STAFF_PIN=<pin>
+BOOTH_MODE=FREE|PAID               # PAID pop-ups, FREE hosted events
+BOOTH_PRICE_CENTS=500
+BOOTH_HOST_NAME=                   # empty hides consent (c)
+BOOTH_EVENT_LINE=                  # "[EVENT] · [VENUE] · [DATE]" for event frames
+BOOTH_FRAME_TEMPLATE=signature|event
+BOOTH_ORIENTATION=portrait|landscape
+BOOTH_INACTIVITY_SECONDS=90        # [PLACEHOLDER]
+BOOTH_SHOTS_PER_STRIP=4            # [PLACEHOLDER]
+BOOTH_RETAKES_PER_SHOT=1           # OPEN DECISION
+BOOTH_STRIP_WIDTH_IN=2  BOOTH_STRIP_HEIGHT_IN=6  BOOTH_STRIP_DPI=300   # [PLACEHOLDER]
+BOOTH_MEDIA_RETENTION_DAYS=30      # [PLACEHOLDER]
+BOOTH_CLAIM_LINK_DAYS=30
+BOOTH_PHOTO_TO_STYLE_MATCH=false   # consent (a2); stays off until sign-off
+BOOTH_SEND_EMAILS=false            # off = outbox only
+BOOTH_PAYMENTS_LIVE=false
+BOOTH_MEMORY_STORE=false           # true = in-memory dev store
+```
+
+Local try-out without a database: `BOOTH_ENABLED=true BOOTH_MEMORY_STORE=true` plus any placeholder `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`, then open `/booth` (dev PIN `0000`). Emails can be previewed at `/api/booth/dev-outbox?html=1`.
+
+## 9. Placeholders still open
+
+Inactivity timeout seconds · shots per strip (default 4) · retake count (default 1) · strip size/DPI · printer model · kiosk hardware · payment provider · try-on provider and retention · media retention period · deletion SLA days · offline queue expiry hours · host/event name · frame designs · final consent text (lawyer) · BIPA review · COPPA policy · who pays the 10% fee · price (default $5).

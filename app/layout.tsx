@@ -1,11 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import Nav from "@/components/Nav";
-import Footer from "@/components/Footer";
-import FeedbackSurveyTrigger from "@/components/FeedbackSurveyTrigger";
-import HomeScreenPrompt from "@/components/HomeScreenPrompt";
-import ServiceWorkerRegistrar from "@/components/ServiceWorkerRegistrar";
-import { AuthProvider } from "@/lib/auth-context";
+import SiteChrome from "@/components/SiteChrome";
 import "./globals.css";
 
 // Self-hosted fonts (copied from @fontsource/* into public/fonts/) so the
@@ -112,14 +107,7 @@ export default function RootLayout({
       <body
         className={`${spaceGrotesk.variable} ${spaceMono.variable} ${fredoka.variable} ${lora.variable} ${dmSans.variable} antialiased`}
       >
-        <AuthProvider>
-          <Nav />
-          {children}
-          <Footer />
-          <FeedbackSurveyTrigger />
-          <HomeScreenPrompt />
-          <ServiceWorkerRegistrar />
-        </AuthProvider>
+        <SiteChrome>{children}</SiteChrome>
       </body>
     </html>
   );

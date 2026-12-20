@@ -102,7 +102,7 @@ export default function TryOnModal({ referenceImageUrl, onClose, onMatch }: Prop
             see it on you
           </h2>
           <p className="mt-0.5 font-mono lowercase text-dark/50" style={{ fontSize: "10px" }}>
-            AI-generated preview — for inspiration only
+            Virtual preview from Qoyl&apos;s matching system. For inspiration only.
           </p>
         </div>
 
@@ -187,7 +187,7 @@ export default function TryOnModal({ referenceImageUrl, onClose, onMatch }: Prop
           {resultUrl && (
             <div className="mt-4">
               <p className="mb-1 font-mono lowercase text-dark/40" style={{ fontSize: "9px", letterSpacing: "0.08em" }}>
-                AI preview
+                Virtual preview
               </p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={resultUrl} alt="Virtual try-on result" className="w-full object-cover" />

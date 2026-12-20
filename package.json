@@ -11,7 +11,9 @@
     "price:check": "npx --yes tsx scripts/price-check.ts",
     "shelf:check": "npx --yes tsx scripts/shelf-check.ts",
     "hair:check": "npx --yes tsx scripts/hair-check.ts",
-    "price:backfill": "npx --yes tsx scripts/price-backfill.ts"
+    "price:backfill": "npx --yes tsx scripts/price-backfill.ts",
+    "copy:lint": "npx --yes tsx scripts/copy-lint.ts",
+    "booth:test": "npx --yes tsx --test lib/booth/*.test.ts"
   },
   "dependencies": {
     "@fal-ai/client": "^1.11.0",
