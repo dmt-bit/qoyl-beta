@@ -451,6 +451,7 @@ function ConsentStep({
           <Check checked={boxes.b} onChange={(v) => setBoxes({ ...boxes, b: v })} label={consentCopy.boxes.b.label} />
         )}
         {host && <Check checked={boxes.c} onChange={(v) => setBoxes({ ...boxes, c: v })} label={label("c")} />}
+        {cfg.liveTryOn && <p className="text-lg text-cream/60">{consentCopy.vendorNote}</p>}
         <p className="text-lg text-cream/60">{consentCopy.footer}</p>
         <p className="text-sm text-cream/40">{consentCopy.version}</p>
       </div>
@@ -679,13 +680,25 @@ function ShootAndFinish({
   const keys = useRef({ compose: crypto.randomUUID(), deliver: crypto.randomUUID(), strip: crypto.randomUUID() });
   const sessionId = state.sessionId!;
 
+  const stylize = useCallback(
+    async (frameIndex: number, dataUrl: string) => {
+      try {
+        const r = await boothPost<{ dataUrl: string; styled: boolean; reason?: string }>("tryon", { sessionId, frameIndex, dataUrl });
+        // "off" means the booth isn't set to restyle photos: not a failure.
+        return { dataUrl: r.dataUrl, failed: false };
+      } catch {
+        return { dataUrl, failed: cfg.liveTryOn };
+      }
+    },
+    [sessionId, cfg.liveTryOn]
+  );
+
   const finish = useCallback(
     async (frames: string[]) => {
       dispatch({ type: "CAPTURE_DONE" });
       setError(false);
       try {
-        // Raw frames go up in parallel; each has its own idempotency key.
-        await Promise.all(frames.map((dataUrl) => boothPost("capture-upload", { sessionId, kind: "raw_frame", dataUrl })));
+        // Each shot (original + styled) was already saved by /tryon.
         const { viewUrl } = await boothPost<{ viewUrl: string }>("compose", { sessionId }, keys.current.compose);
         const stripUrl = await composeStrip({
           frames,
@@ -718,6 +731,8 @@ function ShootAndFinish({
       <main className="min-h-[100dvh] flex flex-col items-center justify-center gap-6 px-8 pt-24 pb-10">
         <p className="text-2xl text-cream/75">{fmt(copy.strip.match, { style: state.style!.name })}</p>
         <Camera
+          styleName={state.style!.name}
+          stylize={stylize}
           shots={cfg.shotsPerStrip}
           retakesPerShot={cfg.retakesPerShot}
           countdownSeconds={cfg.countdownSeconds}

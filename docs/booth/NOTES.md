@@ -1,7 +1,7 @@
 # Style Match Photo Booth: build notes
 
 Branch: `booth-phase1`. Nothing here is deployed. No real emails, charges or production data.
-Last updated: Dec 20, 2026 (first build pass).
+Last updated: Dec 21, 2026 (per-shot hairstyle added).
 
 ## 1. Repo check against brief §2 (commit 8122d0d, Dec 11)
 
@@ -104,6 +104,22 @@ Design changes from the brief (all small):
 - `/compose` creates the QR link before the strip is drawn. The strip itself is composed on the kiosk and uploaded via `/capture-upload` (kind `strip`).
 - Two link types: the QR "view" link (read-only) and the emailed "claim" link (only it can attach to an existing account, and only by a button press, so email scanners can't trigger it).
 
+## 5b. Hairstyle on every shot (Daily, Dec 21)
+
+Decisions: the look is applied to each photo right after it's taken (shown during Keep/Retake), and all 4 printed photos are in the new hair. Originals go only to the guest's result page and email.
+
+- `POST /api/booth/tryon` takes one shot, saves the original, runs the try-on provider, saves the styled photo, and returns it. A retake replaces that shot. If styling fails, the original comes back with "Try again" or "Keep it as is".
+- `lib/booth/tryon.ts`, chosen by `BOOTH_TRYON`:
+  - `reference` (default): no change.
+  - `simulated`: a rehearsal mode that doesn't use fal.
+  - `fal`: `fal-ai/image-editing/hair-change`, the model Style Match uses.
+- **Privacy for fal:** the photo goes to fal inside the request, not through fal's public storage like `/api/style-match/tryon` does today. `sync_mode` asks fal to return the result inline, and anything fal hosts is copied into our private bucket. **Unverified:** fal's schema page couldn't be read here, so confirm with a real `FAL_KEY` that data-URI input and `sync_mode` are accepted, and check fal's retention terms (BIPA).
+- **Cost:** $0.04 per photo at fal's listed price, so about $0.16 for a strip plus retakes. There's a per-session cap of `shots × (2 + retakes)` calls per server.
+- **Telemetry:** a `booth_tryon` log line per call with provider, ms, ok and cost (nothing about the guest). `booth_media` stores `provider` and `generation_ms`.
+- **Prompt:** built from the style's name plus the description from the `styles` table. [PLACEHOLDER] per-style tuned prompts, tested across straight to coily hair and all ages.
+- **Consent (DRAFT v0.1):** (a1) now reads "Take my photo and show it in the look I picked, so I can get a copy." A vendor note with a [PLACEHOLDER] appears when styling is on. Needs the lawyer.
+- **Checks:** walkthrough 26/26 (waiting screen, retake replaces the shot, 4 originals + 4 styled + strip stored), server rules 26/26, and the failure path returns the original.
+
 ## 6. Not built yet (Phase 1 remainder)
 
 1. Offline: booth-only service worker + encrypted IndexedDB queue (flag `BOOTH_OFFLINE_SW`).
@@ -137,6 +153,8 @@ BOOTH_STRIP_WIDTH_IN=2  BOOTH_STRIP_HEIGHT_IN=6  BOOTH_STRIP_DPI=300   # [PLACEH
 BOOTH_MEDIA_RETENTION_DAYS=30      # [PLACEHOLDER]
 BOOTH_CLAIM_LINK_DAYS=30
 BOOTH_PHOTO_TO_STYLE_MATCH=false   # consent (a2); stays off until sign-off
+BOOTH_TRYON=reference|simulated|fal  # fal needs FAL_KEY; off in production until BIPA sign-off
+BOOTH_TRYON_TIMEOUT_S=30
 BOOTH_SEND_EMAILS=false            # off = outbox only
 BOOTH_PAYMENTS_LIVE=false
 BOOTH_MEMORY_STORE=false           # true = in-memory dev store

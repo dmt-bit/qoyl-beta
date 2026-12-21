@@ -37,6 +37,8 @@ export interface BoothPublicConfig {
   /** Host/event name for consent (c). Empty hides (c) (pop-up mode). */
   hostName: string;
   photoToStyleMatch: boolean;
+  /** True when each shot comes back in the chosen hairstyle (BOOTH_TRYON=fal or simulated). */
+  liveTryOn: boolean;
 }
 
 export const boothFlags = {
@@ -76,6 +78,7 @@ export function boothPublicConfig(): BoothPublicConfig {
     eventLine: process.env.BOOTH_EVENT_LINE || "",
     hostName: process.env.BOOTH_HOST_NAME || "",
     photoToStyleMatch: boothFlags.photoToStyleMatch(),
+    liveTryOn: process.env.BOOTH_TRYON === "fal" || process.env.BOOTH_TRYON === "simulated",
   };
 }
 

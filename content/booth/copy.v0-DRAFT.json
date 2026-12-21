@@ -56,7 +56,11 @@
     "shotOf": "Shot {n} of {total}",
     "keep": "Keep it",
     "retake": "Retake",
-    "cameraError": "We can't reach the camera. Ask a Qoyl team member for help."
+    "cameraError": "We can't reach the camera. Ask a Qoyl team member for help.",
+    "applying": "Putting you in {style}…",
+    "tryFailed": "We couldn't put this one in your look.",
+    "tryAgain": "Try again",
+    "keepOriginal": "Keep it as is"
   },
   "output": {
     "title": "Your strip is ready!",

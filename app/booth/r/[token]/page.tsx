@@ -26,10 +26,14 @@ export default async function BoothResult({
 
   const media = await store.listMedia(session.id);
   const stripRow = media.find((m) => m.kind === "strip");
-  const frames = media.filter((m) => m.kind === "raw_frame");
-  const [stripUrl, ...frameUrls] = await Promise.all([
+  const byShot = (a: { frameIndex?: number | null }, b: { frameIndex?: number | null }) => (a.frameIndex ?? 0) - (b.frameIndex ?? 0);
+  const styled = media.filter((m) => m.kind === "generated_frame").sort(byShot);
+  const originals = media.filter((m) => m.kind === "raw_frame").sort(byShot);
+  const sign = (rows: typeof media) => Promise.all(rows.map((f) => store.signedUrl(f.path, 3600)));
+  const [stripUrl, styledUrls, originalUrls] = await Promise.all([
     stripRow ? store.signedUrl(stripRow.path, 3600) : Promise.resolve(null),
-    ...frames.map((f) => store.signedUrl(f.path, 3600)),
+    sign(styled),
+    sign(originals),
   ]);
 
   const canClaim = claim.purpose === "claim" && session.pendingClaim && !claim.claimedAt;
@@ -59,16 +63,24 @@ export default async function BoothResult({
           </div>
         )}
 
-        {frameUrls.length > 0 && (
-          <div className="grid grid-cols-2 gap-3">
-            {frameUrls.map((u, i) => (
-              <a key={i} href={u!} download={`qoyl-photo-${i + 1}.jpg`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={u!} alt={`Photo ${i + 1}`} className="w-full rounded-lg" />
-              </a>
-            ))}
-          </div>
-        )}
+        {[
+          { title: session.chosenStyleName ? `In your ${session.chosenStyleName}` : "Your look", urls: styledUrls, name: "look" },
+          { title: "Your original photos", urls: originalUrls, name: "original" },
+        ]
+          .filter((g) => g.urls.length > 0)
+          .map((g) => (
+            <section key={g.name} className="space-y-3">
+              <h2 className="text-xl font-semibold">{g.title}</h2>
+              <div className="grid grid-cols-2 gap-3">
+                {g.urls.map((u, i) => (
+                  <a key={i} href={u} download={`qoyl-${g.name}-${i + 1}.jpg`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={u} alt={`${g.title}, photo ${i + 1}`} className="w-full rounded-lg" />
+                  </a>
+                ))}
+              </div>
+            </section>
+          ))}
 
         {canClaim && (
           <form action="/api/booth/claim" method="post" className="rounded-2xl border-2 border-dark p-5 space-y-3">

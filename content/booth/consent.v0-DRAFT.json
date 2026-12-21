@@ -1,9 +1,9 @@
 {
-  "version": "consent-v0-DRAFT",
+  "version": "consent-v0.1-DRAFT",
   "status": "DRAFT: for lawyer review. Not approved.",
   "boxes": {
     "a1": {
-      "label": "Take my photo so I can get a copy.",
+      "label": "Take my photo and show it in the look I picked, so I can get a copy.",
       "required": true
     },
     "a2": {
@@ -23,9 +23,10 @@
     }
   },
   "minorBoxes": {
-    "a1": "Take my child's photo so we can get a copy.",
+    "a1": "Take my child's photo and show it in the look we picked, so we can get a copy.",
     "a2": "Use my child's photo to create a Style Match on my account.",
     "c": "Share my child's photo with {host}."
   },
-  "footer": "You can ask us to delete your photos anytime at hey@qoyl.live. We remove them within [PLACEHOLDER] days."
+  "footer": "You can ask us to delete your photos anytime at hey@qoyl.live. We remove them within [PLACEHOLDER] days.",
+  "vendorNote": "To show your look, your photos are processed by our photo partner. [PLACEHOLDER: partner name and how long they keep photos, after the BIPA review]"
 }

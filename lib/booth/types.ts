@@ -39,6 +39,7 @@ export interface BoothStyle {
   name: string;
   imageUrl: string | null;
   hairTypes: string[];
+  description?: string | null;
 }
 
 export type SessionStatus =

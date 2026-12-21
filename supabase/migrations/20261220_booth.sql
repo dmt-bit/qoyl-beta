@@ -64,6 +64,9 @@ create table if not exists booth_media (
   session_id uuid not null references booth_sessions(id) on delete cascade,
   kind text not null check (kind in ('raw_frame', 'strip', 'generated_frame')),
   storage_path text not null,
+  frame_index integer,                   -- which shot (0-3); null for the strip
+  provider text,                         -- styled photos: which try-on provider made it
+  generation_ms integer,                 -- styled photos: how long it took (latency telemetry)
   created_at timestamptz not null default now(),
   delete_after timestamptz not null
 );

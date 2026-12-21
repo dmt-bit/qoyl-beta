@@ -17,12 +17,17 @@ export default function Camera({
   shots,
   retakesPerShot,
   countdownSeconds,
+  styleName,
+  stylize,
   onStream,
   onDone,
 }: {
   shots: number;
   retakesPerShot: number;
   countdownSeconds: number;
+  styleName: string;
+  /** Sends one shot to the server; resolves with the shot in the chosen hairstyle. */
+  stylize: (frameIndex: number, dataUrl: string) => Promise<{ dataUrl: string; failed: boolean }>;
   onStream: (s: MediaStream | null) => void;
   onDone: (frames: string[]) => void;
 }) {
@@ -36,6 +41,23 @@ export default function Camera({
   const [shotIndex, setShotIndex] = useState(0);
   const [retakesLeft, setRetakesLeft] = useState(retakesPerShot);
   const [flash, setFlash] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [styleFailed, setStyleFailed] = useState(false);
+  const originalRef = useRef<string | null>(null);
+  const shotRef = useRef(0);
+  shotRef.current = shotIndex;
+
+  const applyLook = useCallback(
+    async (original: string) => {
+      setApplying(true);
+      setStyleFailed(false);
+      const r = await stylize(shotRef.current, original).catch(() => ({ dataUrl: original, failed: true }));
+      setReview(r.dataUrl);
+      setStyleFailed(r.failed);
+      setApplying(false);
+    },
+    [stylize]
+  );
 
   const open = useCallback(async () => {
     setError(false);
@@ -103,16 +125,20 @@ export default function Camera({
         setFlash(true);
         setTimeout(() => setFlash(false), 180);
         const f = grab();
-        if (f) setReview(f);
-        else setError(true);
+        if (!f) return setError(true);
+        originalRef.current = f;
+        setReview(f);
+        applyLook(f);
       }
     }, 1000);
-  }, [countdownSeconds, grab]);
+  }, [countdownSeconds, grab, applyLook]);
 
   const keep = useCallback(() => {
     if (!review) return;
     framesRef.current = [...framesRef.current, review];
+    originalRef.current = null;
     setReview(null);
+    setStyleFailed(false);
     const next = shotIndex + 1;
     if (next >= shots) {
       const frames = framesRef.current;
@@ -125,12 +151,13 @@ export default function Camera({
     setTimeout(runCountdown, 600);
   }, [review, shotIndex, shots, retakesPerShot, runCountdown, onDone]);
 
-  // Auto-keep after a short review so the line keeps moving.
+  // Auto-keep after a short review so the line keeps moving (not while
+  // the look is still being applied, and not after a failed attempt).
   useEffect(() => {
-    if (!review) return;
-    const t = setTimeout(keep, 4000);
+    if (!review || applying || styleFailed) return;
+    const t = setTimeout(keep, 5000);
     return () => clearTimeout(t);
-  }, [review, keep]);
+  }, [review, applying, styleFailed, keep]);
 
   if (error) {
     return (
@@ -147,7 +174,13 @@ export default function Camera({
     <div className="flex flex-col items-center gap-6 w-full">
       <div className="relative w-full max-w-4xl aspect-[4/3] rounded-3xl overflow-hidden bg-black">
         <video ref={videoRef} playsInline muted className="absolute inset-0 w-full h-full object-cover -scale-x-100" />
-        {review && <img src={review} alt="Your last shot" className="absolute inset-0 w-full h-full object-cover" />}
+        {review && <img src={review} alt="Your last shot" className={`absolute inset-0 w-full h-full object-cover transition ${applying ? "blur-sm brightness-75" : ""}`} />}
+        {applying && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
+            <div className="h-16 w-16 rounded-full border-4 border-cream/30 border-t-cream animate-spin" />
+            <p className="text-3xl font-semibold drop-shadow-lg">{fmt(copy.capture.applying, { style: styleName })}</p>
+          </div>
+        )}
         {count !== null && (
           <div className="absolute inset-0 flex items-center justify-center text-[12rem] font-display font-bold drop-shadow-lg">
             {count}
@@ -176,7 +209,24 @@ export default function Camera({
         </>
       )}
 
-      {review && (
+      {review && styleFailed && !applying && (
+        <div className="flex flex-col items-center gap-4">
+          <p className="text-2xl">{copy.capture.tryFailed}</p>
+          <div className="flex gap-4">
+            <button className="rounded-full border-2 border-cream px-10 py-5 text-2xl" onClick={keep}>
+              {copy.capture.keepOriginal}
+            </button>
+            <button
+              className="rounded-full bg-cream text-dark px-10 py-5 text-2xl font-semibold"
+              onClick={() => originalRef.current && applyLook(originalRef.current)}
+            >
+              {copy.capture.tryAgain}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {review && !applying && !styleFailed && (
         <div className="flex gap-4">
           {retakesLeft > 0 && (
             <button

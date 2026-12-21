@@ -17,6 +17,14 @@ export interface MediaRow {
   kind: MediaKind;
   path: string;
   deleteAfter: string;
+  frameIndex?: number | null;
+}
+
+/** Extra facts about a stored photo: which shot it is and, for styled ones, how it was made. */
+export interface MediaMeta {
+  frameIndex?: number;
+  provider?: string;
+  generationMs?: number;
 }
 
 export interface PaymentRow {
@@ -57,7 +65,9 @@ export interface BoothStore {
   findAccountByEmail(email: string): Promise<{ userId: string | null; profileId: string | null }>;
   createBoothProfile(email: string, fields: Record<string, unknown>): Promise<string>;
   // media
-  putMedia(sessionId: string, kind: MediaKind, bytes: Buffer, contentType: string, deleteAfter: string): Promise<MediaRow>;
+  putMedia(sessionId: string, kind: MediaKind, bytes: Buffer, contentType: string, deleteAfter: string, meta?: MediaMeta): Promise<MediaRow>;
+  /** Removes a shot's raw and styled photos (used when the guest retakes it). */
+  deleteFrame(sessionId: string, frameIndex: number): Promise<number>;
   listMedia(sessionId: string): Promise<MediaRow[]>;
   signedUrl(path: string, seconds: number): Promise<string>;
   // payments
@@ -160,16 +170,26 @@ class MemoryBoothStore implements BoothStore {
     this.db.profiles.set(id, { id, email, userId: null });
     return id;
   }
-  async putMedia(sessionId: string, kind: MediaKind, bytes: Buffer, contentType: string, deleteAfter: string) {
+  async putMedia(sessionId: string, kind: MediaKind, bytes: Buffer, contentType: string, deleteAfter: string, meta?: MediaMeta) {
     const id = randomUUID();
-    const row = { id, sessionId, kind, path: `${sessionId}/${kind}-${id}`, deleteAfter, bytes, contentType };
+    const frameIndex = meta?.frameIndex ?? null;
+    const row = { id, sessionId, kind, path: `${sessionId}/${kind}-${id}`, deleteAfter, frameIndex, bytes, contentType };
     this.db.media.set(row.path, row);
-    return { id, sessionId, kind, path: row.path, deleteAfter };
+    return { id, sessionId, kind, path: row.path, deleteAfter, frameIndex };
+  }
+  async deleteFrame(sessionId: string, frameIndex: number) {
+    let n = 0;
+    for (const [k, m] of Array.from(this.db.media.entries()))
+      if (m.sessionId === sessionId && m.frameIndex === frameIndex) {
+        this.db.media.delete(k);
+        n++;
+      }
+    return n;
   }
   async listMedia(sessionId: string) {
     return Array.from(this.db.media.values())
       .filter((m) => m.sessionId === sessionId)
-      .map(({ id, sessionId, kind, path, deleteAfter }) => ({ id, sessionId, kind, path, deleteAfter }));
+      .map(({ id, sessionId, kind, path, deleteAfter, frameIndex }) => ({ id, sessionId, kind, path, deleteAfter, frameIndex }));
   }
   async signedUrl(path: string, seconds: number) {
     // Dev only: an HMAC-signed, expiring URL served by /api/booth/dev-media.
@@ -367,18 +387,35 @@ class SupabaseBoothStore implements BoothStore {
     );
     return (data as Row).id as string;
   }
-  async putMedia(sessionId: string, kind: MediaKind, bytes: Buffer, contentType: string, deleteAfter: string) {
+  async putMedia(sessionId: string, kind: MediaKind, bytes: Buffer, contentType: string, deleteAfter: string, meta?: MediaMeta) {
     const db = await this.db();
     const path = `${sessionId}/${kind}-${randomUUID()}.${contentType === "image/png" ? "png" : "jpg"}`;
     SupabaseBoothStore.check(await db.storage.from(BUCKET).upload(path, bytes, { contentType, upsert: false }));
     const data = SupabaseBoothStore.check(
       await db
         .from("booth_media")
-        .insert({ session_id: sessionId, kind, storage_path: path, delete_after: deleteAfter })
+        .insert({
+          session_id: sessionId,
+          kind,
+          storage_path: path,
+          delete_after: deleteAfter,
+          frame_index: meta?.frameIndex ?? null,
+          provider: meta?.provider ?? null,
+          generation_ms: meta?.generationMs ?? null,
+        })
         .select("id")
         .single()
     );
-    return { id: (data as Row).id as string, sessionId, kind, path, deleteAfter };
+    return { id: (data as Row).id as string, sessionId, kind, path, deleteAfter, frameIndex: meta?.frameIndex ?? null };
+  }
+  async deleteFrame(sessionId: string, frameIndex: number) {
+    const db = await this.db();
+    const { data } = await db.from("booth_media").select("id, storage_path").eq("session_id", sessionId).eq("frame_index", frameIndex);
+    const rows = (data ?? []) as Row[];
+    if (!rows.length) return 0;
+    SupabaseBoothStore.check(await db.storage.from(BUCKET).remove(rows.map((r) => r.storage_path as string)));
+    SupabaseBoothStore.check(await db.from("booth_media").delete().in("id", rows.map((r) => r.id as string)));
+    return rows.length;
   }
   async listMedia(sessionId: string) {
     const db = await this.db();
@@ -389,6 +426,7 @@ class SupabaseBoothStore implements BoothStore {
       kind: r.kind as MediaKind,
       path: r.storage_path as string,
       deleteAfter: r.delete_after as string,
+      frameIndex: (r.frame_index as number) ?? null,
     }));
   }
   async signedUrl(path: string, seconds: number) {
@@ -487,7 +525,7 @@ class SupabaseBoothStore implements BoothStore {
     const db = await this.db();
     const { data } = await db
       .from("styles")
-      .select("id, name, image_url, hair_types_compatible")
+      .select("id, name, description, image_url, hair_types_compatible")
       .order("name")
       .limit(200);
     return ((data ?? []) as Row[]).map((r) => ({
@@ -495,6 +533,7 @@ class SupabaseBoothStore implements BoothStore {
       name: r.name as string,
       imageUrl: (r.image_url as string) ?? null,
       hairTypes: (r.hair_types_compatible as string[]) ?? [],
+      description: (r.description as string) ?? null,
     }));
   }
   async deleteSession(sessionId: string) {
