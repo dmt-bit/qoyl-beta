@@ -15,6 +15,7 @@ import {
 import { getBasicRoutineSteps, RoutineStep } from "@/lib/routine";
 import { supabase } from "@/lib/supabase";
 import PushOptIn from "@/components/PushOptIn";
+import { TRAVEL_PROMOTED } from "@/lib/featureFlags";
 
 const SCALP_LABELS: Record<string, string> = {
   normal: "Normal scalp",
@@ -257,7 +258,9 @@ function DashboardContent() {
           <p className="mt-16 text-center text-sm text-dark/40">Loading your shelf...</p>
         )}
 
-        {/* My suitcase — most recent travel kit */}
+        {/* My suitcase: most recent travel kit. Hidden for people with no
+            suitcase while the travel kit is parked (lib/featureFlags.ts). */}
+        {(suitcase || TRAVEL_PROMOTED) && (
         <div className="mt-8">
           <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-dark/30">
             My suitcase
@@ -297,6 +300,7 @@ function DashboardContent() {
             </Link>
           )}
         </div>
+        )}
       </div>
     </main>
     <PushOptIn autoPrompt={true} />

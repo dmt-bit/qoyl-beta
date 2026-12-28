@@ -9,10 +9,11 @@ import { shouldShowRoutineNudge } from "@/lib/routineVisit";
 import { supabase } from "@/lib/supabase";
 import { BOO_EVENT } from "@/lib/boo/config";
 import { storeCart } from "@/lib/storeCart";
+import { TRAVEL_PROMOTED } from "@/lib/featureFlags";
 
 const DESKTOP_CENTER_LINKS_BASE = [
   { href: "/style-match", label: "Style Match" },
-  { href: "/travel", label: "Travel" },
+  ...(TRAVEL_PROMOTED ? [{ href: "/travel", label: "Travel" }] : []),
 ];
 
 // Seasonal, self-removing - hides itself the morning after pickup rather
@@ -639,7 +640,9 @@ export default function Nav() {
             badge="New"
             onNavigate={closeMenu}
           />
-          <MenuLink href="/travel" label="Travel Kit" icon={<SuitcaseIcon size={20} />} onNavigate={closeMenu} />
+          {TRAVEL_PROMOTED && (
+            <MenuLink href="/travel" label="Travel Kit" icon={<SuitcaseIcon size={20} />} onNavigate={closeMenu} />
+          )}
           {isBooBasketLive() && (
             <MenuLink href="/boo" label="🎃 Boo Basket" onNavigate={closeMenu} />
           )}

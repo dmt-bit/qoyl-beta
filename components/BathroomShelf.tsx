@@ -10,6 +10,7 @@ import type { RoutineStep } from "@/lib/routine";
 import type { ScheduleDay, ShelfSchedule } from "@/lib/shelfSchedule";
 import { useAuth } from "@/lib/auth-context";
 import { getShelfZone } from "@/lib/shelfZone";
+import { TRAVEL_PROMOTED } from "@/lib/featureFlags";
 import { DEFAULT_ROOM_ID, getRoom, readRoomId, saveRoomId } from "@/lib/bathroomRooms";
 import {
   TIER_COLORS,
@@ -839,7 +840,9 @@ function DashboardPanel({
               {[
                 { href: "/style-match", label: "Style Match", desc: "Upload a photo, get matched styles" },
                 { href: "/search",      label: "Search product", desc: "Check any product's compatibility" },
-                { href: "/travel",      label: "Travel kit",    desc: "5 products for your destination" },
+                ...(TRAVEL_PROMOTED
+                  ? [{ href: "/travel", label: "Travel kit", desc: "5 products for your destination" }]
+                  : []),
                 { href: "/profile",     label: "My profile",    desc: "Edit your hair profile" },
               ].map(({ href, label, desc }) => (
                 <Link key={href} href={href} style={{
