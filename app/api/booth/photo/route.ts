@@ -14,7 +14,7 @@ const MAX_BYTES = 6 * 1024 * 1024;
 
 export async function POST(request: Request) {
   if (!isBoothAuthorized(request)) return NextResponse.json({ error: "Not authorized." }, { status: 401 });
-  if (!(await rateLimitOk(`booth-photo:${clientIp(request)}`, 60, 3600))) {
+  if (!(await rateLimitOk(`booth-photo:${clientIp(request)}`, 300, 3600))) {
     return NextResponse.json({ error: "Too many photos. Try again shortly." }, { status: 429 });
   }
 

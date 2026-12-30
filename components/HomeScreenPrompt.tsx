@@ -25,7 +25,7 @@ import {
 
 // /profile/new and /onboarding don't exist in this app (the intake is
 // /profile); /apply and /business belong to the separate qoyl-business app.
-const SUPPRESSED_PATHS = ["/style-match", "/profile", "/travel"];
+const SUPPRESSED_PATHS = ["/style-match", "/profile", "/travel", "/booth"];
 
 function isSuppressed(pathname: string): boolean {
   return SUPPRESSED_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));

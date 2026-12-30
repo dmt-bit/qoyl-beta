@@ -24,7 +24,7 @@ const ACTIVITY_EVENTS = ["click", "scroll", "keydown", "touchstart"] as const;
 
 // Paths where the survey would interrupt a task in progress. The profile
 // intake lives at /profile (there is no /profile/new or /onboarding).
-const SUPPRESSED_PATHS = ["/style-match", "/profile", "/travel"];
+const SUPPRESSED_PATHS = ["/style-match", "/profile", "/travel", "/booth"];
 
 function isSuppressed(pathname: string): boolean {
   return SUPPRESSED_PATHS.some((p) => pathname.startsWith(p));

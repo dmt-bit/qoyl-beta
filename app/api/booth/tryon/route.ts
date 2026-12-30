@@ -18,7 +18,7 @@ export const maxDuration = 45;
 
 export async function POST(request: Request) {
   if (!isBoothAuthorized(request)) return NextResponse.json({ error: "Not authorized." }, { status: 401 });
-  if (!(await rateLimitOk(`booth-tryon:${clientIp(request)}`, 40, 3600))) {
+  if (!(await rateLimitOk(`booth-tryon:${clientIp(request)}`, 240, 3600))) {
     return NextResponse.json({ error: "Too many try-ons. Try again shortly." }, { status: 429 });
   }
 

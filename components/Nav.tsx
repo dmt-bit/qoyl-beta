@@ -465,7 +465,7 @@ export default function Nav() {
   // standalone portfolio case study (app/ai/page.tsx) with its own
   // minimal header/footer built in, not meant to carry the app's bottom
   // nav/hamburger menu at all.
-  if (pathname.startsWith("/style-match/summary/") || pathname === "/ai") return null;
+  if (pathname.startsWith("/style-match/summary/") || pathname === "/ai" || pathname.startsWith("/booth")) return null;
 
   // The home page ("/") gets its own minimal desktop nav (see
   // HomeDesktopNav above) - every other page keeps the full center-links

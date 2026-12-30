@@ -56,6 +56,20 @@ async function main() {
   check("note names the color when it is not in stock", (colorNote(gap, null) ?? "").includes(gap.label));
   check("note has no em dash", !(colorNote(gap, null) ?? "").includes("\u2014"));
 
+  // Kiosk: cutting each person out of the group photo
+  const { cropBox } = await import("@/lib/booth/kioskClient");
+  const W = 1920;
+  const H = 1080;
+  const solo = cropBox(W, H, 0, 1);
+  check("solo crop is a centered portrait", solo.h === H && Math.abs(solo.x + solo.w / 2 - W / 2) < 1 && solo.w < solo.h);
+  for (const n of [2, 3, 4]) {
+    const boxes = Array.from({ length: n }, (_, i) => cropBox(W, H, i, n));
+    check(`${n} people: every crop stays inside the photo`, boxes.every((b) => b.x >= 0 && b.x + b.w <= W + 0.001 && b.h === H));
+    check(`${n} people: crops run left to right`, boxes.every((b, i) => i === 0 || b.x > boxes[i - 1].x));
+    const centers = boxes.map((b) => b.x + b.w / 2);
+    check(`${n} people: each crop is centered on its own spot`, centers.every((c, i) => Math.abs(c - (W / n) * (i + 0.5)) < W / n / 2));
+  }
+
   console.log(failed === 0 ? "\nAll booth checks passed." : `\n${failed} booth check(s) failed.`);
   process.exit(failed === 0 ? 0 : 1);
 }

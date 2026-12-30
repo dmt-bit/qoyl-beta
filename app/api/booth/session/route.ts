@@ -24,7 +24,7 @@ type PartyInput = { look_id?: string; color_id?: string | null; no_style?: boole
 
 export async function POST(request: Request) {
   if (!isBoothAuthorized(request)) return NextResponse.json({ error: "Not authorized." }, { status: 401 });
-  if (!(await rateLimitOk(`booth-session:${clientIp(request)}`, 30, 3600))) {
+  if (!(await rateLimitOk(`booth-session:${clientIp(request)}`, 90, 3600))) {
     return NextResponse.json({ error: "Too many sessions. Try again shortly." }, { status: 429 });
   }
 

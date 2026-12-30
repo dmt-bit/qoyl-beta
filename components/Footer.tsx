@@ -17,7 +17,7 @@ export default function Footer() {
   // (the AI case study, app/ai/page.tsx) is the same shape of exception -
   // it builds its own minimal footer in-page.
   const pathname = usePathname();
-  if (pathname.startsWith("/style-match/summary/") || pathname === "/ai") return null;
+  if (pathname.startsWith("/style-match/summary/") || pathname === "/ai" || pathname.startsWith("/booth")) return null;
 
   return (
     <footer className="print-hide border-t border-bronze/20 bg-white px-4 py-6 font-sans sm:px-6">
