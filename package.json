@@ -11,6 +11,8 @@
     "price:check": "npx --yes tsx scripts/price-check.ts",
     "shelf:check": "npx --yes tsx scripts/shelf-check.ts",
     "hair:check": "npx --yes tsx scripts/hair-check.ts",
+    "booth:check": "npx --yes tsx scripts/booth-check.ts",
+    "kit:check": "npx --yes tsx scripts/install-kit-check.ts",
     "price:backfill": "npx --yes tsx scripts/price-backfill.ts"
   },
   "dependencies": {

@@ -20,6 +20,14 @@ export type FakeHairMatchInput = {
   hairLength: string | null;
   /** How the look will be installed. Steers sample hair (wig vs braiding hair) and the fit reasons. */
   installType?: InstallType | null;
+  /**
+   * The photobooth passes the color the person CHOSE for the hair, as hair color
+   * codes sold today (["1","1B"], ["613"]). When set, a product matches only if it
+   * comes in one of these codes, instead of blending to the wearer's natural color.
+   * An empty array means no hair comes in that shade, so nothing counts as a match.
+   * Leave undefined for the normal Style Match behavior.
+   */
+  targetColorCodes?: string[] | null;
   limit?: number;
 };
 
@@ -150,7 +158,14 @@ export function matchSampleHair(input: FakeHairMatchInput): FakeHairMatch[] {
 
     let matchedColor: string | null = null;
     let best = 0;
-    if (family) {
+    if (input.targetColorCodes) {
+      // A chosen color: exact codes only.
+      const hit = p.colors.find((c) => input.targetColorCodes!.includes(c));
+      if (hit) {
+        matchedColor = hit;
+        best = 100;
+      }
+    } else if (family) {
       for (const c of p.colors) {
         const q = SAMPLE_COLOR_FIT[family]?.[c] ?? 0;
         if (q > best) {
@@ -246,7 +261,9 @@ async function matchRealSellerHair(input: FakeHairMatchInput): Promise<FakeHairM
   // 3. Scoring: curl-type blend + color match.
   const family = hairColorFamily(input.hairColor);
   const colorScores = new Map<string, number>();
-  if (family) {
+  if (input.targetColorCodes) {
+    for (const code of input.targetColorCodes) colorScores.set(code.toLowerCase(), 100);
+  } else if (family) {
     const { data: colors } = await admin
       .from("color_compatibility")
       .select("product_color, match_score")

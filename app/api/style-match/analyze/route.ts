@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
+import { clientIp, rateLimitOk } from "@/lib/rateLimit";
 
 // POST routes that read the request body are never statically optimized
 // regardless, but this makes it explicit rather than implicit.
@@ -284,6 +285,12 @@ function parseDetectedStyle(rawText: string): DetectedStyle | null {
 }
 
 export async function POST(request: Request) {
+  // Each call costs a paid model request. Generous per-address limits stop a
+  // script from running up the bill without bothering real people.
+  const ip = clientIp(request);
+  if (!(await rateLimitOk(`analyze-min:${ip}`, 20, 60)) || !(await rateLimitOk(`analyze-hr:${ip}`, 120, 3600))) {
+    return NextResponse.json({ error: "Too many photo checks. Please wait a minute and try again." }, { status: 429 });
+  }
   console.log("[style-match/analyze] route hit");
   console.log("[style-match/analyze] ANTHROPIC_API_KEY present:", !!process.env.ANTHROPIC_API_KEY);
   // First 10 chars only - enough to confirm the right key is loaded

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { clientIp, rateLimitOk } from "@/lib/rateLimit";
 
 // Virtual hair try-on via fal.ai
 // Model: fal-ai/image-editing/hair-change
@@ -96,6 +97,11 @@ async function uploadToFalStorage(imageDataUrl: string, falKey: string): Promise
 }
 
 export async function POST(req: NextRequest) {
+  // Each try-on costs a paid image edit. Per-address limit against scripts.
+  const ip = clientIp(req);
+  if (!(await rateLimitOk(`tryon-min:${ip}`, 6, 60)) || !(await rateLimitOk(`tryon-hr:${ip}`, 40, 3600))) {
+    return NextResponse.json({ error: "Too many try-ons. Please wait a minute and try again." }, { status: 429 });
+  }
   const falKey = process.env.FAL_KEY;
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
 

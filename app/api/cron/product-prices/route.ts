@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
+import { sweepExpiredPhotos } from "@/lib/booth/storage";
 import { brandOf, lookupRetailPrice, nextProductsToPrice, recordPriceOutcome } from "@/lib/priceLookup";
 
 // Nightly cron: find a full-size retail price for catalog_products that have
@@ -24,6 +25,13 @@ export async function GET(request: Request) {
     if (auth !== `Bearer ${cronSecret}`) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
     }
+  }
+  // Also runs the nightly photobooth cleanup here so it needs no cron of its
+  // own: booth photos and try-on results older than 24 hours are deleted.
+  try {
+    await sweepExpiredPhotos(200);
+  } catch (err) {
+    console.error("[cron/product-prices] booth photo cleanup failed:", err);
   }
   if (!process.env.ANTHROPIC_API_KEY) {
     return NextResponse.json({ error: "ANTHROPIC_API_KEY not configured." }, { status: 503 });

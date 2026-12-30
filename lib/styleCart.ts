@@ -83,6 +83,17 @@ export type CartItem = {
   hair_material?: string | null;
   length_label?: string | null;
   matched_color?: string | null;
+  // Photobooth: shown when the shade the person picked is not in stock yet.
+  color_note?: string | null;
+  // Install kit (lib/installKits.ts). kit_item marks a supply or guide that ships
+  // in the DIY kit; its price comes only from install_kit_items and is never guessed.
+  kit_item?: boolean;
+  kit_name?: string | null;
+  kit_kind?: "supply" | "tool" | "guide" | "fee";
+  kit_note?: string | null;
+  // Fake hair item: warning for the chosen install method on this hair type,
+  // plus the type 4 notes when they apply.
+  install_note?: string | null;
   // Set on every item of a look made in demo mode, so the demand report
   // never counts walkthroughs as real demand.
   demo?: boolean;

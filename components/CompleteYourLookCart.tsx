@@ -89,6 +89,15 @@ function CartRow({ item }: { item: CartItem }) {
             {item.fit_reasons!.slice(0, 3).join(" · ")}
           </p>
         )}
+        {isFakeHair && item.color_note && (
+          <p className="mt-0.5 text-[11px] leading-snug text-dark/70">{item.color_note}</p>
+        )}
+        {isFakeHair && item.install_note && (
+          <p className="mt-0.5 text-[11px] leading-snug text-dark/70">{item.install_note}</p>
+        )}
+        {item.kit_item && item.kit_note && (
+          <p className="mt-0.5 text-[11px] leading-snug text-dark/50">{item.kit_note}</p>
+        )}
         {isFakeHair && item.pack_note && (
           <p className="mt-0.5 font-mono text-[10px] text-dark/70">{item.pack_note}</p>
         )}
@@ -97,6 +106,11 @@ function CartRow({ item }: { item: CartItem }) {
           {item.price_estimate != null && (
             <span className="font-mono text-[10px] text-dark/70">${item.price_estimate.toFixed(2)}</span>
           )}
+          {item.kit_item && item.price_estimate == null && (
+            <span className="font-mono text-[10px] text-dark/50">
+              included
+            </span>
+          )}
           <span className={BADGE_CLASS}>{SELLER_LABEL[item.seller_type]}</span>
         </div>
       </div>
@@ -104,9 +118,10 @@ function CartRow({ item }: { item: CartItem }) {
   );
 }
 
-const GROUP_ORDER: { type: CartItem["product_type"]; label: string }[] = [
+const GROUP_ORDER: { type: CartItem["product_type"]; label: string; kit?: boolean }[] = [
   { type: "fake_hair", label: "fake hair" },
   { type: "product", label: "products" },
+  { type: "tool", label: "install kit", kit: true },
   { type: "tool", label: "tools" },
   { type: "tutorial", label: "tutorial" },
 ];
@@ -152,18 +167,23 @@ export default function CompleteYourLookCart({ cartId, items }: { cartId: string
       <p className="mt-1 font-mono text-[10px] lowercase text-muted">everything you need · sourced for your hair</p>
 
       <div className="mt-6 space-y-6">
-        {GROUP_ORDER.map(({ type, label }) => {
-          const groupItems = items.filter((i) => i.product_type === type);
+        {GROUP_ORDER.map(({ type, label, kit }) => {
+          const groupItems = items.filter((i) => i.product_type === type && Boolean(i.kit_item) === Boolean(kit));
           if (groupItems.length === 0) return null;
           return (
             <div key={type}>
               <p className="font-mono text-[9px] uppercase tracking-wide text-muted">{label}</p>
+              {kit && (
+                <p className="mt-1 text-[11px] leading-snug text-dark/60">
+                  Everything you need to install this at home, with step-by-step directions.
+                </p>
+              )}
               {type === "product" && careNote && (
                 <p className="mt-1 text-[11px] leading-snug text-dark/60">{careNote}</p>
               )}
               <div className="mt-2 space-y-2">
                 {groupItems.map((item, i) => (
-                  <CartRow key={`${type}-${i}`} item={item} />
+                  <CartRow key={`${type}-${kit ? "kit" : "item"}-${i}`} item={item} />
                 ))}
               </div>
             </div>

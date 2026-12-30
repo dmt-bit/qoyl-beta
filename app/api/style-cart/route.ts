@@ -4,6 +4,7 @@ import { buildCartItems } from "@/lib/styleCart";
 import type { StyleShoppingList } from "@/lib/styleShoppingList";
 import type { YouTubeVideoSummary } from "@/lib/styleMatchSummary";
 import type { InstallType } from "@/lib/installTypes";
+import { applyInstallKit, fetchInstallKitData } from "@/lib/installKits";
 
 // Public-facing - style match (and this cart) works for anonymous
 // visitors too, same as every other style-match route. Takes the
@@ -18,6 +19,8 @@ type Body = {
   shopping_list?: StyleShoppingList;
   tutorial?: YouTubeVideoSummary | null;
   install_type?: InstallType | null;
+  // The shopper's hair type (for example "4c"), used to rate the install method.
+  curl_type?: string | null;
   requires_fake_hair?: boolean;
   // Demo walkthrough: the look is real enough to check out but excluded from demand numbers.
   demo?: boolean;
@@ -25,7 +28,7 @@ type Body = {
 
 export async function POST(request: Request) {
   const body: Body = await request.json();
-  const { match_id, user_id, shopping_list, tutorial, install_type, requires_fake_hair, demo } = body;
+  const { match_id, user_id, shopping_list, tutorial, install_type, curl_type, requires_fake_hair, demo } = body;
 
   if (!match_id || !shopping_list) {
     return NextResponse.json({ error: "match_id and shopping_list are required." }, { status: 400 });
@@ -47,7 +50,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const items = buildCartItems({
+  const builtItems = buildCartItems({
     shoppingList: shopping_list,
     tutorial: tutorial ?? null,
     installType: install_type ?? null,
@@ -55,6 +58,17 @@ export async function POST(request: Request) {
     priceByProductId,
     demo: demo === true,
   });
+
+  // DIY kit for the chosen install method, with the fit warning and type 4 notes.
+  // Skipped quietly when the kit tables do not exist yet.
+  let kitCurlType = curl_type ?? null;
+  if (!kitCurlType && user_id) {
+    const { data: profile } = await admin.from("hair_profiles").select("curl_type").eq("user_id", user_id).maybeSingle();
+    kitCurlType = profile?.curl_type ?? null;
+  }
+  const kitData = install_type ? await fetchInstallKitData(admin) : null;
+  const kitItems = applyInstallKit(builtItems, kitData, install_type ?? null, kitCurlType);
+  const items = demo === true ? kitItems.map((i) => (i.demo ? i : { ...i, demo: true })) : kitItems;
 
   const { data, error } = await admin
     .from("style_cart")

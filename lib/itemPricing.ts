@@ -47,6 +47,9 @@ export function resolvePrice(
 ): number | null {
   if (item.price_estimate != null && item.price_estimate > 0) return item.price_estimate;
   if (item.product_id && priceById.has(item.product_id)) return priceById.get(item.product_id)!;
+  // Kit supplies are covered by the flat accessories and tools fee, so only the
+  // fee line is charged. Never a keyword guess.
+  if (item.kit_item) return null;
   return keywordPriceFallback(item);
 }
 
@@ -65,6 +68,7 @@ export function resolvePriceDetail(
   if (item.product_id && priceById.has(item.product_id)) {
     return { price: priceById.get(item.product_id)!, basis: "catalog" };
   }
+  if (item.kit_item) return { price: null, basis: "none" };
   const guess = keywordPriceFallback(item);
   return { price: guess, basis: guess == null ? "none" : "estimate" };
 }

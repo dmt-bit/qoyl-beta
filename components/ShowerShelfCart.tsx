@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CartItem } from "@/lib/styleCart";
 import { useAuth } from "@/lib/auth-context";
+import { isDemoMode } from "@/lib/demoMode";
 
 // Shelf zone classification
 function getShelfZone(item: CartItem): "in" | "out" | "other" {
@@ -238,12 +239,17 @@ export default function ShowerShelfCart({
 
   const tutorialItems = items.filter((i) => i.product_type === "tutorial");
   const purchasable = items.filter((i) => i.product_type !== "tutorial");
-  const purchased = purchasable.filter((i) => i.status === "purchased");
+  // Kit supplies sit in their own list below the shelves. They are not ticked off one by one.
+  const kitItems = items.filter((i) => i.kit_item);
+  const shelfPurchasable = purchasable.filter((i) => !i.kit_item);
+  const hairItem = items.find((i) => i.product_type === "fake_hair");
+  const hairNotes = [hairItem?.color_note, hairItem?.install_note].filter((n): n is string => Boolean(n));
+  const purchased = shelfPurchasable.filter((i) => i.status === "purchased");
   const total = purchasable.reduce((s, i) => s + (i.price_estimate ?? 0) * i.quantity, 0);
   const hasPrice = purchasable.some((i) => i.price_estimate != null);
 
-  const inItems = items.filter((i) => getShelfZone(i) === "in" && i.product_type !== "tutorial");
-  const outItems = items.filter((i) => getShelfZone(i) === "out" && i.product_type !== "tutorial");
+  const inItems = items.filter((i) => getShelfZone(i) === "in" && i.product_type !== "tutorial" && !i.kit_item);
+  const outItems = items.filter((i) => getShelfZone(i) === "out" && i.product_type !== "tutorial" && !i.kit_item);
 
   async function handleGetEverything() {
     if (addingToShelf) return;
@@ -253,6 +259,14 @@ export default function ShowerShelfCart({
     }
     const remaining = purchasable.filter((i) => i.status !== "purchased");
     if (remaining.length === 0) return;
+
+    // A look with an install kit goes straight to checkout as itself. Copying it
+    // to the shelf would lose the kit flags, and unpriced kit items must never
+    // get a guessed price.
+    if (kitItems.length > 0) {
+      router.push(`/store/checkout?look=${cartId}${isDemoMode() ? "&demo=1" : ""}`);
+      return;
+    }
 
     // POST each item to /api/shelf (the persistent server-side shelf),
     // then navigate to checkout. Qoyl fulfills — no external retailer links.
@@ -484,6 +498,26 @@ export default function ShowerShelfCart({
         .ssc-tutorials {
           padding: 20px 20px 0;
         }
+        .ssc-notes {
+          padding: 20px 20px 0;
+        }
+        .ssc-note {
+          font-size: 12px;
+          line-height: 1.45;
+          color: #444;
+          margin: 0 0 8px;
+        }
+        .ssc-kit-row {
+          display: flex;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 8px 0;
+          border-bottom: 1px solid rgba(0,0,0,0.07);
+          font-size: 12px;
+          color: #1A1A1A;
+        }
+        .ssc-kit-note { color: #777; }
+        .ssc-kit-price { white-space: nowrap; color: #666; font-size: 11px; }
         .ssc-tutorials-label {
           font-family: var(--font-lora, 'Lora', Georgia, serif);
           font-size: 11px;
@@ -595,15 +629,15 @@ export default function ShowerShelfCart({
       <header className="ssc-header">
         <h1 className="ssc-title">my bathroom</h1>
         <p className="ssc-subtitle">your routine · tap to mark got it · tap name to buy</p>
-        {purchasable.length > 0 && (
+        {shelfPurchasable.length > 0 && (
           <>
             <div className="ssc-progress-track">
               <div
                 className="ssc-progress-fill"
-                style={{ width: ((purchased.length / purchasable.length) * 100) + "%" }}
+                style={{ width: ((purchased.length / shelfPurchasable.length) * 100) + "%" }}
               />
             </div>
-            <p className="ssc-progress-label">{purchased.length}/{purchasable.length} got it</p>
+            <p className="ssc-progress-label">{purchased.length}/{shelfPurchasable.length} got it</p>
           </>
         )}
       </header>
@@ -631,6 +665,35 @@ export default function ShowerShelfCart({
           onToggle={toggleItem}
         />
       </div>
+
+      {/* Notes about the added hair: shade not in stock, install warning, type 4 care */}
+      {hairNotes.length > 0 && (
+        <div className="ssc-notes">
+          <p className="ssc-tutorials-label">about your look</p>
+          {hairNotes.map((note, i) => (
+            <p key={i} className="ssc-note">{note}</p>
+          ))}
+        </div>
+      )}
+
+      {/* DIY install kit */}
+      {kitItems.length > 0 && (
+        <div className="ssc-notes">
+          <p className="ssc-tutorials-label">{kitItems[0].kit_name ? `your install kit (${kitItems[0].kit_name.replace(/^[A-Z] /, "").toLowerCase()})` : "your install kit"}</p>
+          <p className="ssc-note">Everything you need to install this at home, with step-by-step directions.</p>
+          {kitItems.map((item, i) => (
+            <div key={i} className="ssc-kit-row">
+              <span>
+                {item.product_name}
+                {item.kit_note ? <span className="ssc-kit-note"> · {item.kit_note}</span> : null}
+              </span>
+              <span className="ssc-kit-price">
+                {item.price_estimate != null ? "$" + item.price_estimate.toFixed(2) : "included"}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Tutorials */}
       {tutorialItems.length > 0 && (

@@ -30,6 +30,16 @@ import {
 } from "@/lib/installTypeContent";
 import type { CartItem } from "@/lib/styleCart";
 import { isDemoMode } from "@/lib/demoMode";
+import {
+  FIT_SHORT_LABELS,
+  fetchInstallKitData,
+  findMethod,
+  fitFor,
+  fitWarning,
+  methodTimeLine,
+  type InstallFitRating,
+  type InstallKitData,
+} from "@/lib/installKits";
 import CompleteYourLookCart from "@/components/CompleteYourLookCart";
 import VisualBrowseStrip, { BrowseImageModal } from "@/components/VisualBrowseStrip";
 
@@ -333,18 +343,33 @@ function Toast({ message }: { message: string }) {
 
 
 // Same selectable-card style as ProfileForOption on the profile form.
+const FIT_BADGE_CLASS: Record<InstallFitRating, string> = {
+  best: "border-green/50 text-green",
+  works: "border-dark/30 text-dark/70",
+  careful: "border-amber-600/50 text-amber-700",
+  not_advised: "border-red-700/50 text-red-700",
+};
+
 function SelectableCard({
   label,
   subtext,
   selected,
   onClick,
   icon,
+  fit,
+  extra,
+  warning,
 }: {
   label: string;
   subtext?: string | null;
   selected: boolean;
   onClick: () => void;
   icon?: React.ReactNode;
+  // Install question only: how well this method fits the person's hair type,
+  // the time and lifespan line, and a warning that shows when it is selected.
+  fit?: InstallFitRating | null;
+  extra?: string | null;
+  warning?: string | null;
 }) {
   return (
     <button
@@ -355,8 +380,19 @@ function SelectableCard({
       }`}
     >
       {icon && <span className="mb-1.5 block">{icon}</span>}
-      <span className="block text-sm font-medium text-dark">{label}</span>
+      <span className="flex items-start justify-between gap-2">
+        <span className="block text-sm font-medium text-dark">{label}</span>
+        {fit && (
+          <span
+            className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium leading-none ${FIT_BADGE_CLASS[fit]}`}
+          >
+            {FIT_SHORT_LABELS[fit]}
+          </span>
+        )}
+      </span>
       {subtext && <span className="mt-1 block text-xs leading-snug text-dark/60">{subtext}</span>}
+      {extra && <span className="mt-1 block text-xs leading-snug text-dark/50">{extra}</span>}
+      {selected && warning && <span className="mt-2 block text-xs leading-snug text-dark/80">{warning}</span>}
     </button>
   );
 }
@@ -672,6 +708,9 @@ function StyleMatchContent() {
   // question to that style's real install_types and supplies tutorial_url for
   // the tutorial card (item 3).
   const [selectedInstallType, setSelectedInstallType] = useState<InstallType | null>(null);
+  // DIY kit data (lib/installKits.ts). Null until loaded, and stays null if the
+  // install kit tables have not been created, in which case nothing changes.
+  const [installKitData, setInstallKitData] = useState<InstallKitData | null>(null);
   const [matchedCatalogStyle, setMatchedCatalogStyle] = useState<{
     install_types: string[] | null;
     tutorial_url: string | null;
@@ -747,6 +786,18 @@ function StyleMatchContent() {
   const [cartId, setCartId] = useState<string | null>(null);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const cartBuiltRef = useRef(false);
+
+  // Load the DIY kit data when the install question opens.
+  useEffect(() => {
+    if (pageState !== "installType" || installKitData) return;
+    let cancelled = false;
+    fetchInstallKitData(supabase).then((data) => {
+      if (!cancelled && data) setInstallKitData(data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pageState, installKitData]);
   // Qoyl store cart count — updated whenever user adds a hairCare item
   const [storeCartCount, setStoreCartCount] = useState(0);
   // Track which product IDs the user has already added to avoid duplicate adds
@@ -1334,6 +1385,7 @@ function StyleMatchContent() {
         shopping_list: shoppingList,
         tutorial: youtubeVideos[0] ?? null,
         install_type: selectedInstallType,
+        curl_type: hairProfile?.curl_type ?? null,
         requires_fake_hair:
           wearWith !== "own_hair" &&
           resolveRequiresFakeHair(detected?.requires_fake_hair ?? false, selectedInstallType),
@@ -2443,15 +2495,29 @@ function StyleMatchContent() {
                 <div key={key} className="mt-6">
                   <p className="text-xs font-semibold uppercase tracking-widest text-bronze">{title}</p>
                   <div className="mt-2 space-y-3">
-                    {options.map((option) => (
-                      <SelectableCard
-                        key={option.value}
-                        label={option.label}
-                        subtext={option.subtext}
-                        selected={selectedInstallType === option.value}
-                        onClick={() => setSelectedInstallType(option.value)}
-                      />
-                    ))}
+                    {options.map((option) => {
+                      const method = installKitData ? findMethod(installKitData, option.value) : null;
+                      const fit = installKitData ? fitFor(installKitData, option.value, hairProfile?.curl_type) : null;
+                      const timeLine = method ? methodTimeLine(method) : null;
+                      const kitNote =
+                        method?.offer === "no"
+                          ? "We do not sell a kit for this method yet."
+                          : method?.offer === "advanced"
+                            ? "Advanced install. A helper makes it much easier."
+                            : null;
+                      return (
+                        <SelectableCard
+                          key={option.value}
+                          label={option.label}
+                          subtext={option.subtext}
+                          selected={selectedInstallType === option.value}
+                          onClick={() => setSelectedInstallType(option.value)}
+                          fit={fit?.rating ?? null}
+                          extra={[timeLine, kitNote].filter(Boolean).join(" ") || null}
+                          warning={fitWarning(fit, method)}
+                        />
+                      );
+                    })}
                   </div>
                 </div>
               );

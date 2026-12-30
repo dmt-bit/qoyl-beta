@@ -1221,6 +1221,12 @@ export async function buildStyleShoppingList(input: {
   // categories are prepended to the shopping list so developer, dye and
   // toner picks appear alongside the rest of the hair care section.
   includesColor?: boolean;
+  /**
+   * Server-side callers (the photobooth) hand in a function that matches hair
+   * directly, because the default one fetches a relative URL that only works
+   * in a browser. Leave undefined on the website.
+   */
+  fakeHairFetcher?: (args: Parameters<typeof fetchFakeHairCatalogMatches>[0]) => Promise<FakeHairCatalogMatch[]>;
 }): Promise<StyleShoppingList> {
   const preference = input.hairAdditionPreference ?? null;
   const styleBlob = styleText(input.styleName, input.styleDescription);
@@ -1230,7 +1236,7 @@ export async function buildStyleShoppingList(input: {
   const hideForNaturalHairOnly = input.requiresFakeHair && preference === "natural_hair_only";
   const showFakeHairSection = input.requiresFakeHair && !hideForNaturalHairOnly;
   const fakeHairCatalogMatches = showFakeHairSection
-    ? await fetchFakeHairCatalogMatches({
+    ? await (input.fakeHairFetcher ?? fetchFakeHairCatalogMatches)({
         styleName: input.styleName,
         userId: input.userId ?? null,
         matchId: input.matchId ?? null,
