@@ -55,6 +55,7 @@ export default function StoreCheckoutPage() {
   const [error, setError]           = useState<string | null>(null);
   const [form, setForm]             = useState<ShippingForm>(EMPTY_FORM);
   const [formErrors, setFormErrors] = useState<Partial<ShippingForm>>({});
+  const [expanded, setExpanded]     = useState<Record<string, boolean>>({});
 
   // Load the items: from the look when one is linked, otherwise from the shelf.
   useEffect(() => {
@@ -135,6 +136,19 @@ export default function StoreCheckoutPage() {
   const serviceFee  = subtotal * 0.1;
   const total       = subtotal + serviceFee;
 
+  // Group the list so it reads in a few short parts, not one long scroll. The
+  // install kit is one row with a fee; its included supplies are tucked inside.
+  const kitFee       = items.find((i) => i.kit_item && i.kit_kind === "fee") ?? null;
+  const kitIncluded  = items.filter((i) => i.kit_item && i.kit_kind !== "fee");
+  const regularItems = items.filter((i) => !i.kit_item);
+  const itemSections = [
+    { key: "hair",     title: "Hair",     rows: regularItems.filter((i) => i.product_type === "fake_hair") },
+    { key: "products", title: "Products", rows: regularItems.filter((i) => i.product_type === "product") },
+    { key: "tools",    title: "Tools",    rows: regularItems.filter((i) => i.product_type !== "fake_hair" && i.product_type !== "product") },
+  ].filter((sec) => sec.rows.length > 0);
+  const itemCount = regularItems.length + (kitFee ? 1 : 0);
+  const COLLAPSE_AFTER = 4;
+
   // ── Form validation ─────────────────────────────────────────────────────
   function validate(): boolean {
     const errs: Partial<ShippingForm> = {};
@@ -144,6 +158,8 @@ export default function StoreCheckoutPage() {
     if (!form.state.trim())       errs.state       = "State is required";
     if (!form.postal_code.trim()) errs.postal_code = "ZIP is required";
     setFormErrors(errs);
+    const first = Object.keys(errs)[0];
+    if (first) document.getElementById(first)?.scrollIntoView({ behavior: "smooth", block: "center" });
     return Object.keys(errs).length === 0;
   }
 
@@ -387,25 +403,50 @@ export default function StoreCheckoutPage() {
           {/* Left — items + shipping */}
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
 
-            {/* Items list — shown first on mobile so user sees what they're buying */}
+            {/* Items list, grouped. Shown first on mobile so the person sees what they are buying. */}
             <section>
               <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 18,
                 fontWeight: 400, color: "#1A1510", margin: "0 0 12px" }}>
-                {items.length} {items.length === 1 ? "item" : "items"}
+                {itemCount} {itemCount === 1 ? "item" : "items"}
               </h2>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {items.map((item) => (
-                  <ItemRow
-                    key={`${item.product_type}-${item.product_id ?? item.product_name}`}
-                    item={item}
-                    demo={demo}
-                    onRemove={() => removeItem(item.product_id, item.product_name)}
-                    onQtyChange={(qty) => {
-                      if (qty < 1) removeItem(item.product_id, item.product_name);
-                      else setQuantity(item.product_id, item.product_name, qty);
-                    }}
-                  />
-                ))}
+              <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+                {itemSections.map((sec) => {
+                  const open = expanded[sec.key] === true;
+                  const shown = open ? sec.rows : sec.rows.slice(0, COLLAPSE_AFTER);
+                  const hidden = sec.rows.length - shown.length;
+                  return (
+                    <div key={sec.key}>
+                      <p style={{ margin: "0 0 6px", fontSize: 12, color: "#9A8E82" }}>
+                        {sec.title} ({sec.rows.length})
+                      </p>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                        {shown.map((item) => (
+                          <ItemRow
+                            key={`${item.product_type}-${item.product_id ?? item.product_name}`}
+                            item={item}
+                            demo={demo}
+                            onRemove={() => removeItem(item.product_id, item.product_name)}
+                            onQtyChange={(qty) => {
+                              if (qty < 1) removeItem(item.product_id, item.product_name);
+                              else setQuantity(item.product_id, item.product_name, qty);
+                            }}
+                          />
+                        ))}
+                      </div>
+                      {sec.rows.length > COLLAPSE_AFTER && (
+                        <button
+                          type="button"
+                          onClick={() => setExpanded((e) => ({ ...e, [sec.key]: !open }))}
+                          style={{ marginTop: 8, background: "none", border: "none", padding: 0, cursor: "pointer",
+                            fontSize: 12, color: "#A8863A", fontFamily: "inherit", textDecoration: "underline" }}
+                        >
+                          {open ? "Show fewer" : `Show ${hidden} more`}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+                {kitFee && <KitRow fee={kitFee} included={kitIncluded} />}
               </div>
             </section>
 
@@ -530,14 +571,14 @@ function ItemRow({ item, demo, onRemove, onQtyChange }: {
   const notCharged = sample && !demo && !SAMPLE_HAIR_PURCHASABLE;
   return (
     <div style={{ display: "flex", gap: 12, alignItems: "center",
-      background: "white", borderRadius: 12, padding: "12px 14px",
+      background: "white", borderRadius: 12, padding: "10px 12px",
       border: "1px solid #EAE4DC" }}>
       {item.image_url ? (
-        <div style={{ width: 48, height: 48, borderRadius: 8, overflow: "hidden", flexShrink: 0, position: "relative" }}>
-          <Image src={item.image_url} alt={item.product_name} fill style={{ objectFit: "cover" }} sizes="48px" />
+        <div style={{ width: 40, height: 40, borderRadius: 8, overflow: "hidden", flexShrink: 0, position: "relative" }}>
+          <Image src={item.image_url} alt={item.product_name} fill style={{ objectFit: "cover" }} sizes="40px" />
         </div>
       ) : (
-        <div style={{ width: 48, height: 48, borderRadius: 8, background: "#EAE4DC",
+        <div style={{ width: 40, height: 40, borderRadius: 8, background: "#EAE4DC",
           flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
             <rect x="7" y="4" width="6" height="12" rx="3" fill="#C8B896" />
@@ -593,6 +634,36 @@ function ItemRow({ item, demo, onRemove, onQtyChange }: {
           <p style={{ margin: "2px 0 0", fontSize: 11, color: "#9A8E82" }}>{fmtPrice(item.price_estimate)} each</p>
         )}
       </div>
+    </div>
+  );
+}
+
+function KitRow({ fee, included }: { fee: CartItem; included: CartItem[] }) {
+  return (
+    <div style={{ background: "white", borderRadius: 12, padding: "12px 14px", border: "1px solid #EAE4DC" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+        <div style={{ minWidth: 0 }}>
+          <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: "#1A1510" }}>DIY install kit</p>
+          <p style={{ margin: "2px 0 0", fontSize: 11, color: "#7A6E65", lineHeight: 1.5 }}>
+            {fee.kit_name ? fee.kit_name.replace(/^[A-Z] /, "") + ". " : ""}Every supply, tool and step-by-step directions for installing at home.
+          </p>
+        </div>
+        <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: "#1A1510", flexShrink: 0 }}>
+          {fee.price_estimate != null ? fmtPrice(fee.price_estimate) : "included"}
+        </p>
+      </div>
+      {included.length > 0 && (
+        <details style={{ marginTop: 8 }}>
+          <summary style={{ cursor: "pointer", fontSize: 12, color: "#A8863A" }}>
+            What&apos;s included ({included.length})
+          </summary>
+          <ul style={{ margin: "8px 0 0", paddingLeft: 18, fontSize: 12, color: "#7A6E65", lineHeight: 1.7 }}>
+            {included.map((i) => (
+              <li key={i.product_name}>{i.product_name}</li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
