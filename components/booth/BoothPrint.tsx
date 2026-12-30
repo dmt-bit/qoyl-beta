@@ -3,14 +3,16 @@
 
 // What comes out of the printer: one 4 x 6 inch sheet per person, cut down the
 // middle into two 2 x 6 inch strips.
-//   Left strip:  the four group photos.
-//   Right strip: their look (or a group photo if they skipped the style) and
-//                their own QR code, which opens their Style Match cart.
+//   Left strip:  the four group photos, with everyone's chosen look applied.
+//   Right strip: the reference photo of their look in their color (or a group
+//                photo if they skipped the style) and their own QR code, which
+//                opens their Style Match cart.
 
 export type SheetData = {
   name: string;
   groupPhotos: string[];
-  tryonUrl: string | null;
+  /** Reference photo of the look in the chosen color. */
+  lookPhoto: string | null;
   lookLine: string | null;
   qr: string;
   code: string;
@@ -43,7 +45,8 @@ const CSS = `
 
 export function BoothSheet({ data }: { data: SheetData }) {
   const photos = data.groupPhotos.slice(0, 4);
-  const lead = data.noStyle ? photos[1] ?? photos[0] : data.tryonUrl;
+  const fallback = photos[1] ?? photos[0] ?? "";
+  const lead = data.noStyle ? fallback : data.lookPhoto ?? fallback;
   return (
     <div className="booth-sheet">
       <div className="booth-strip">
@@ -55,7 +58,19 @@ export function BoothSheet({ data }: { data: SheetData }) {
         <div className="booth-foot">qoyl.live</div>
       </div>
       <div className="booth-strip">
-        {lead ? <img className="booth-look" src={lead} alt="" /> : <div className="booth-look" style={{ background: "#f0f0f0" }} />}
+        {lead ? (
+          <img
+            className="booth-look"
+            src={lead}
+            alt=""
+            onError={(e) => {
+              // The look photo is not made yet: show a group photo instead of a broken picture.
+              if (fallback && e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+            }}
+          />
+        ) : (
+          <div className="booth-look" style={{ background: "#f0f0f0" }} />
+        )}
         <div className="booth-name">{data.noStyle ? "Thanks for stopping by" : data.lookLine ?? "Your look"}</div>
         <img className="booth-qr" src={data.qr} alt="QR code" />
         <div className="booth-cta">

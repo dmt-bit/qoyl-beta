@@ -12,6 +12,7 @@
     "shelf:check": "npx --yes tsx scripts/shelf-check.ts",
     "hair:check": "npx --yes tsx scripts/hair-check.ts",
     "booth:check": "npx --yes tsx scripts/booth-check.ts",
+    "booth:looks": "npx --yes tsx scripts/booth-generate-looks.ts",
     "kit:check": "npx --yes tsx scripts/install-kit-check.ts",
     "price:backfill": "npx --yes tsx scripts/price-backfill.ts"
   },

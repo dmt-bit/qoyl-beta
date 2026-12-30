@@ -2,6 +2,26 @@ import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 
 export const BOOTH_BUCKET = "booth-photos";
 
+/** Each person has 4 group photos and a styled result for each. */
+export const SHOTS_PER_PERSON = 4;
+
+export function shotPhotoPath(sessionId: string, position: number, shot: number): string {
+  return `${sessionId}/${position}-photo-${shot}.jpg`;
+}
+
+export function shotLookPath(sessionId: string, position: number, shot: number): string {
+  return `${sessionId}/${position}-look-${shot}.jpg`;
+}
+
+/** Every file a person can have, so cleanup never leaves one behind. */
+export function allShotPaths(sessionId: string, position: number): string[] {
+  const out: string[] = [];
+  for (let shot = 1; shot <= SHOTS_PER_PERSON; shot++) {
+    out.push(shotPhotoPath(sessionId, position, shot), shotLookPath(sessionId, position, shot));
+  }
+  return out;
+}
+
 /** Short-lived link to a private booth photo. Null when there is no photo or it expired. */
 export async function signedPhotoUrl(path: string | null, seconds = 3600): Promise<string | null> {
   if (!path) return null;
@@ -20,13 +40,19 @@ export async function sweepExpiredPhotos(limit = 200): Promise<number> {
   const admin = getSupabaseAdmin();
   const { data: due, error } = await admin
     .from("booth_guests")
-    .select("id, photo_path, tryon_path")
+    .select("id, session_id, position, photo_path, tryon_path")
     .is("photos_deleted_at", null)
     .lte("photos_expire_at", new Date().toISOString())
     .limit(limit);
   if (error || !due || due.length === 0) return 0;
 
-  const paths = due.flatMap((g) => [g.photo_path, g.tryon_path]).filter((p): p is string => Boolean(p));
+  const paths = Array.from(
+    new Set(
+      due
+        .flatMap((g) => [g.photo_path, g.tryon_path, ...allShotPaths(g.session_id, g.position)])
+        .filter((p): p is string => Boolean(p))
+    )
+  );
   if (paths.length > 0) {
     const { error: rmError } = await admin.storage.from(BOOTH_BUCKET).remove(paths);
     if (rmError) {
