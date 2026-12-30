@@ -25,10 +25,15 @@ async function uploadToFal(bytes: Buffer, contentType: string, falKey: string): 
   return file_url;
 }
 
+/** How strongly the model edits. Lower guidance changes less of the photo. */
+export const TRYON_DEFAULTS = { guidance_scale: 3.5, num_inference_steps: 30 };
+
 export async function runHairChange(input: {
   bytes: Buffer;
   contentType: string;
   prompt: string;
+  guidance_scale?: number;
+  num_inference_steps?: number;
 }): Promise<TryOnResult> {
   const falKey = process.env.FAL_KEY;
   if (!falKey) return { ok: false, status: 503, reason: "FAL_KEY is not set" };
@@ -46,8 +51,8 @@ export async function runHairChange(input: {
     body: JSON.stringify({
       image_url: imageUrl,
       prompt: input.prompt,
-      num_inference_steps: 30,
-      guidance_scale: 3.5,
+      num_inference_steps: input.num_inference_steps ?? TRYON_DEFAULTS.num_inference_steps,
+      guidance_scale: input.guidance_scale ?? TRYON_DEFAULTS.guidance_scale,
       output_format: "jpeg",
     }),
   });
