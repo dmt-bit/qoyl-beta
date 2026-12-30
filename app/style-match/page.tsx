@@ -23,7 +23,7 @@ import {
   type HairAdditionPreference,
 } from "@/lib/hairAdditionPreference";
 import type { StyleTranslation } from "@/lib/styleTranslations";
-import { groupedInstallOptions, installTypeLabel, type InstallType } from "@/lib/installTypes";
+import { groupedInstallOptions, installTypeLabel, INSTALL_GROUP_LABELS, type InstallGroup, type InstallType } from "@/lib/installTypes";
 import {
   resolveRequiresFakeHair,
   tutorialSearchFallbackUrl,
@@ -708,6 +708,7 @@ function StyleMatchContent() {
   // question to that style's real install_types and supplies tutorial_url for
   // the tutorial card (item 3).
   const [selectedInstallType, setSelectedInstallType] = useState<InstallType | null>(null);
+  const [installCategory, setInstallCategory] = useState<InstallGroup | null>(null);
   // DIY kit data (lib/installKits.ts). Null until loaded, and stays null if the
   // install kit tables have not been created, in which case nothing changes.
   const [installKitData, setInstallKitData] = useState<InstallKitData | null>(null);
@@ -2491,40 +2492,76 @@ function StyleMatchContent() {
                 ...(detected.install_methods ?? []),
                 ...(matchedCatalogStyle?.install_types ?? []),
               ]);
-              const section = (title: string, options: typeof best, key: string) => (
-                <div key={key} className="mt-6">
-                  <p className="text-xs font-semibold uppercase tracking-widest text-bronze">{title}</p>
-                  <div className="mt-2 space-y-3">
-                    {options.map((option) => {
-                      const method = installKitData ? findMethod(installKitData, option.value) : null;
-                      const fit = installKitData ? fitFor(installKitData, option.value, hairProfile?.curl_type) : null;
-                      const timeLine = method ? methodTimeLine(method) : null;
-                      const kitNote =
-                        method?.offer === "no"
-                          ? "We do not sell a kit for this method yet."
-                          : method?.offer === "advanced"
-                            ? "Advanced install. A helper makes it much easier."
-                            : null;
+              const bestValues = best.map((o) => o.value);
+              const allOptions = [...best, ...groups.flatMap((g) => g.options)];
+              const groupOf = (v: InstallType | null) => allOptions.find((o) => o.value === v)?.group ?? null;
+              const categories: { group: InstallGroup; blurb: string }[] = [
+                { group: "wigs", blurb: "Lace, glueless, headband and more" },
+                { group: "weaves", blurb: "Sew-in and quick weave" },
+                { group: "braids", blurb: "Braids, twists and crochet" },
+                { group: "extensions", blurb: "Tape-ins, clip-ins, micro-links" },
+                { group: "pieces", blurb: "Ponytail, bun and toppers" },
+                { group: "other", blurb: "No added hair method" },
+              ];
+              const active: InstallGroup | null = installCategory ?? groupOf(selectedInstallType) ?? groupOf(bestValues[0] ?? null);
+              const activeOptions = allOptions
+                .filter((o) => o.group === active)
+                .sort((a, b) => Number(bestValues.includes(b.value)) - Number(bestValues.includes(a.value)));
+              return (
+                <>
+                  <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {categories.map((c) => {
+                      const hasBest = allOptions.some((o) => o.group === c.group && bestValues.includes(o.value));
+                      const isActive = active === c.group;
                       return (
-                        <SelectableCard
-                          key={option.value}
-                          label={option.label}
-                          subtext={option.subtext}
-                          selected={selectedInstallType === option.value}
-                          onClick={() => setSelectedInstallType(option.value)}
-                          fit={fit?.rating ?? null}
-                          extra={[timeLine, kitNote].filter(Boolean).join(" ") || null}
-                          warning={fitWarning(fit, method)}
-                        />
+                        <button
+                          key={c.group}
+                          type="button"
+                          onClick={() => {
+                            setInstallCategory(c.group);
+                            if (selectedInstallType && groupOf(selectedInstallType) !== c.group) setSelectedInstallType(null);
+                          }}
+                          aria-pressed={isActive}
+                          className={`flex min-h-[88px] flex-col items-start justify-between border p-3 text-left transition-colors ${
+                            isActive ? "border-bronze bg-bronze/10" : "border-bronze/30 hover:border-bronze"
+                          }`}
+                        >
+                          <span className="text-sm font-semibold text-dark">{INSTALL_GROUP_LABELS[c.group]}</span>
+                          <span className="mt-1 text-[11px] leading-snug text-dark/60">{c.blurb}</span>
+                          {hasBest && <span className="mt-1.5 font-mono text-[10px] text-bronze">best for this look</span>}
+                        </button>
                       );
                     })}
                   </div>
-                </div>
-              );
-              return (
-                <>
-                  {best.length > 0 && section("Best for this look", best, "best")}
-                  {groups.map((g) => section(g.label, g.options, g.group))}
+                  {active ? (
+                    <div className="mt-6 space-y-3">
+                      {activeOptions.map((option) => {
+                        const method = installKitData ? findMethod(installKitData, option.value) : null;
+                        const fit = installKitData ? fitFor(installKitData, option.value, hairProfile?.curl_type) : null;
+                        const timeLine = method ? methodTimeLine(method) : null;
+                        const kitNote =
+                          method?.offer === "no"
+                            ? "We do not sell a kit for this method yet."
+                            : method?.offer === "advanced"
+                              ? "Advanced install. A helper makes it much easier."
+                              : null;
+                        return (
+                          <SelectableCard
+                            key={option.value}
+                            label={option.label}
+                            subtext={option.subtext}
+                            selected={selectedInstallType === option.value}
+                            onClick={() => setSelectedInstallType(option.value)}
+                            fit={fit?.rating ?? null}
+                            extra={[timeLine, kitNote].filter(Boolean).join(" ") || null}
+                            warning={fitWarning(fit, method)}
+                          />
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="mt-6 text-sm text-dark/50">Pick a category to see the methods.</p>
+                  )}
                 </>
               );
             })()}
