@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth-context";
 import type { CartItem } from "@/lib/styleCart";
 import { isDemoMode, saveDemoOrder } from "@/lib/demoMode";
 import { SAMPLE_HAIR_PURCHASABLE, isSampleItem } from "@/lib/sampleHair";
+import { storeCart } from "@/lib/storeCart";
 
 // ─── Shipping form state ───────────────────────────────────────────────────
 type ShippingForm = {
@@ -26,6 +27,15 @@ const EMPTY_FORM: ShippingForm = {
 // ─── Helpers ──────────────────────────────────────────────────────────────
 function fmtPrice(n: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
+}
+
+// "box-braids" or "box braids" -> "Box Braids". Anything odd returns null so
+// the headline falls back to plain "Everything needed for your style match".
+function formatStyleName(raw: string | null): string | null {
+  if (!raw) return null;
+  const words = raw.replace(/[_-]+/g, " ").trim();
+  if (!words || words.length > 40) return null;
+  return words.replace(/\b([a-z])/g, (m) => m.toUpperCase());
 }
 
 // ─── Component ────────────────────────────────────────────────────────────
@@ -56,6 +66,7 @@ export default function StoreCheckoutPage() {
   const [form, setForm]             = useState<ShippingForm>(EMPTY_FORM);
   const [formErrors, setFormErrors] = useState<Partial<ShippingForm>>({});
   const [expanded, setExpanded]     = useState<Record<string, boolean>>({});
+  const [styleName, setStyleName]   = useState<string | null>(null);
 
   // Load the items: from the look when one is linked, otherwise from the shelf.
   useEffect(() => {
@@ -76,6 +87,12 @@ export default function StoreCheckoutPage() {
             .filter((i) => i.product_type !== "tutorial")
             .map((i) => ({ ...i, quantity: i.quantity ?? 1 }));
           id = lookId;
+          setStyleName(typeof json.style_name === "string" ? json.style_name : null);
+          // Anything added from the store while this look is open rides along.
+          const extras = storeCart
+            .getAll()
+            .map((e) => ({ ...e.item, quantity: e.quantity, store_extra: true }));
+          loaded = [...loaded, ...extras];
         } else {
           const r = await fetch(`/api/shelf?user_id=${user!.id}`);
           const json = await r.json();
@@ -138,15 +155,24 @@ export default function StoreCheckoutPage() {
 
   // Group the list so it reads in a few short parts, not one long scroll. The
   // install kit is one row with a fee; its included supplies are tucked inside.
-  const kitFee       = items.find((i) => i.kit_item && i.kit_kind === "fee") ?? null;
-  const kitIncluded  = items.filter((i) => i.kit_item && i.kit_kind !== "fee");
-  const regularItems = items.filter((i) => !i.kit_item);
+  const lookItems    = items.filter((i) => !i.store_extra);
+  const extraItems   = items.filter((i) => i.store_extra);
+  const kitFee       = lookItems.find((i) => i.kit_item && i.kit_kind === "fee") ?? null;
+  const kitIncluded  = lookItems.filter((i) => i.kit_item && i.kit_kind !== "fee");
+  const regularItems = lookItems.filter((i) => !i.kit_item);
   const itemSections = [
     { key: "hair",     title: "Hair",     rows: regularItems.filter((i) => i.product_type === "fake_hair") },
     { key: "products", title: "Products", rows: regularItems.filter((i) => i.product_type === "product") },
     { key: "tools",    title: "Tools",    rows: regularItems.filter((i) => i.product_type !== "fake_hair" && i.product_type !== "product") },
   ].filter((sec) => sec.rows.length > 0);
   const itemCount = regularItems.length + (kitFee ? 1 : 0);
+
+  // The bundle card (look mode) shows one price for everything the look needs.
+  const bundleCount    = regularItems.length + kitIncluded.length;
+  const bundleSubtotal = lookItems.reduce((s, i) => s + (charged(i) ? (i.price_estimate ?? 0) * (i.quantity ?? 1) : 0), 0);
+  const hasEstimate    = items.some((i) => charged(i) && i.price_is_estimate === true);
+  const bundleEstimate = lookItems.some((i) => charged(i) && i.price_is_estimate === true);
+  const styleLabel     = formatStyleName(styleName);
   const COLLAPSE_AFTER = 4;
 
   // ── Form validation ─────────────────────────────────────────────────────
@@ -163,19 +189,28 @@ export default function StoreCheckoutPage() {
     return Object.keys(errs).length === 0;
   }
 
-  // ── Remove item from shelf ───────────────────────────────────────────────
-  async function removeItem(productId: string | null | undefined, productName: string) {
+  // Items are matched by product id (or name when there is none). An extra from
+  // the store is a separate row from a look item, even for the same product.
+  function sameItem(a: CartItem, b: CartItem) {
+    if (!!a.store_extra !== !!b.store_extra) return false;
+    return a.product_id && b.product_id ? a.product_id === b.product_id : a.product_name === b.product_name;
+  }
+
+  // ── Remove an item ───────────────────────────────────────────────────────
+  async function removeItem(target: CartItem) {
     // Optimistically update UI
-    setItems((prev) => prev.filter((i) =>
-      productId ? i.product_id !== productId : i.product_name !== productName
-    ));
+    setItems((prev) => prev.filter((i) => !sameItem(i, target)));
+    if (target.store_extra) {
+      storeCart.remove(target.product_id ?? target.product_name);
+      return;
+    }
     // Persist via /api/shelf DELETE (best-effort). Look mode never touches the shelf.
     if (user?.id && !lookId) {
       try {
         await fetch("/api/shelf", {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user_id: user.id, product_id: productId, product_name: productName }),
+          body: JSON.stringify({ user_id: user.id, product_id: target.product_id, product_name: target.product_name }),
         });
       } catch {
         // non-fatal
@@ -183,18 +218,19 @@ export default function StoreCheckoutPage() {
     }
   }
 
-  // ── Update quantity on shelf ─────────────────────────────────────────────
-  async function setQuantity(productId: string | null | undefined, productName: string, qty: number) {
-    setItems((prev) => prev.map((i) => {
-      const matches = productId ? i.product_id === productId : i.product_name === productName;
-      return matches ? { ...i, quantity: qty } : i;
-    }));
+  // ── Update quantity ──────────────────────────────────────────────────────
+  async function setQuantity(target: CartItem, qty: number) {
+    setItems((prev) => prev.map((i) => (sameItem(i, target) ? { ...i, quantity: qty } : i)));
+    if (target.store_extra) {
+      storeCart.setQuantity(target.product_id ?? target.product_name, qty);
+      return;
+    }
     if (user?.id && !lookId) {
       try {
         await fetch("/api/shelf", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user_id: user.id, product_id: productId, product_name: productName, quantity: qty }),
+          body: JSON.stringify({ user_id: user.id, product_id: target.product_id, product_name: target.product_name, quantity: qty }),
         });
       } catch {
         // non-fatal
@@ -403,12 +439,26 @@ export default function StoreCheckoutPage() {
           {/* Left — items + shipping */}
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
 
-            {/* Items list, grouped. Shown first on mobile so the person sees what they are buying. */}
-            <section>
-              <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 18,
-                fontWeight: 400, color: "#1A1510", margin: "0 0 12px" }}>
-                {itemCount} {itemCount === 1 ? "item" : "items"}
-              </h2>
+            {lookId ? (
+              <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                {/* One card for the whole look. The list is one tap away. */}
+                <div style={{ background: "white", border: "1px solid #EAE4DC", borderRadius: 16, padding: "18px 16px" }}>
+                  <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 22,
+                    fontWeight: 400, color: "#1A1510", margin: 0, lineHeight: 1.2 }}>
+                    Everything needed for your {styleLabel ? `${styleLabel} ` : ""}style match
+                  </h2>
+                  <p style={{ margin: "6px 0 0", fontSize: 13, color: "#7A6E65", lineHeight: 1.5 }}>
+                    {bundleCount} {bundleCount === 1 ? "item" : "items"} picked for your look
+                    {kitFee ? `, with every supply and direction for installing at home` : ""}.
+                  </p>
+                  <p style={{ margin: "12px 0 0", fontSize: 20, fontWeight: 500, color: "#1A1510" }}>
+                    {bundleEstimate ? "about " : ""}{fmtPrice(bundleSubtotal)}
+                  </p>
+                  <details style={{ marginTop: 12 }}>
+                    <summary style={{ cursor: "pointer", fontSize: 13, color: "#A8863A" }}>
+                      See what&apos;s included
+                    </summary>
+                    <div style={{ marginTop: 14 }}>
               <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
                 {itemSections.map((sec) => {
                   const open = expanded[sec.key] === true;
@@ -425,10 +475,10 @@ export default function StoreCheckoutPage() {
                             key={`${item.product_type}-${item.product_id ?? item.product_name}`}
                             item={item}
                             demo={demo}
-                            onRemove={() => removeItem(item.product_id, item.product_name)}
+                            onRemove={() => removeItem(item)}
                             onQtyChange={(qty) => {
-                              if (qty < 1) removeItem(item.product_id, item.product_name);
-                              else setQuantity(item.product_id, item.product_name, qty);
+                              if (qty < 1) removeItem(item);
+                              else setQuantity(item, qty);
                             }}
                           />
                         ))}
@@ -448,7 +498,85 @@ export default function StoreCheckoutPage() {
                 })}
                 {kitFee && <KitRow fee={kitFee} included={kitIncluded} />}
               </div>
-            </section>
+                    </div>
+                  </details>
+                </div>
+
+                {extraItems.length > 0 && (
+                  <div>
+                    <p style={{ margin: "0 0 6px", fontSize: 12, color: "#9A8E82" }}>Your extras ({extraItems.length})</p>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      {extraItems.map((item) => (
+                        <ItemRow
+                          key={`extra-${item.product_id ?? item.product_name}`}
+                          item={item}
+                          demo={demo}
+                          onRemove={() => removeItem(item)}
+                          onQtyChange={(qty) => {
+                            if (qty < 1) removeItem(item);
+                            else setQuantity(item, qty);
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <a
+                  href={`/store?look=${encodeURIComponent(lookId)}`}
+                  style={{ alignSelf: "flex-start", fontSize: 13, color: "#A8863A", textDecoration: "underline" }}
+                >
+                  + Add something else
+                </a>
+              </section>
+            ) : (
+              <section>
+                {/* Items list, grouped. Shown first on mobile so the person sees what they are buying. */}
+                <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 18,
+                  fontWeight: 400, color: "#1A1510", margin: "0 0 12px" }}>
+                  {itemCount} {itemCount === 1 ? "item" : "items"}
+                </h2>
+              <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+                {itemSections.map((sec) => {
+                  const open = expanded[sec.key] === true;
+                  const shown = open ? sec.rows : sec.rows.slice(0, COLLAPSE_AFTER);
+                  const hidden = sec.rows.length - shown.length;
+                  return (
+                    <div key={sec.key}>
+                      <p style={{ margin: "0 0 6px", fontSize: 12, color: "#9A8E82" }}>
+                        {sec.title} ({sec.rows.length})
+                      </p>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                        {shown.map((item) => (
+                          <ItemRow
+                            key={`${item.product_type}-${item.product_id ?? item.product_name}`}
+                            item={item}
+                            demo={demo}
+                            onRemove={() => removeItem(item)}
+                            onQtyChange={(qty) => {
+                              if (qty < 1) removeItem(item);
+                              else setQuantity(item, qty);
+                            }}
+                          />
+                        ))}
+                      </div>
+                      {sec.rows.length > COLLAPSE_AFTER && (
+                        <button
+                          type="button"
+                          onClick={() => setExpanded((e) => ({ ...e, [sec.key]: !open }))}
+                          style={{ marginTop: 8, background: "none", border: "none", padding: 0, cursor: "pointer",
+                            fontSize: 12, color: "#A8863A", fontFamily: "inherit", textDecoration: "underline" }}
+                        >
+                          {open ? "Show fewer" : `Show ${hidden} more`}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+                {kitFee && <KitRow fee={kitFee} included={kitIncluded} />}
+              </div>
+              </section>
+            )}
 
             {/* Shipping form */}
             <section style={{ background: "#FDFBF8", border: "1px solid #EAE4DC", borderRadius: 16, padding: "20px 16px" }}>
@@ -482,12 +610,18 @@ export default function StoreCheckoutPage() {
                 <SummaryRow label="Qoyl fulfillment (10%)" value={fmtPrice(serviceFee)}
                   note="We shop, pack & ship your products" />
                 <div style={{ borderTop: "1px solid #EAE4DC", margin: "4px 0" }} />
-                <SummaryRow label="Total" value={fmtPrice(total)} bold />
+                <SummaryRow label={hasEstimate ? "Estimated total" : "Total"} value={fmtPrice(total)} bold />
               </div>
 
               {hasSample && !demo && !SAMPLE_HAIR_PURCHASABLE && (
                 <p style={{ margin: "12px 0 0", fontSize: 11, color: "#7A6E65", lineHeight: 1.5 }}>
                   Sample hair shows what your full look needs. It is not charged yet, so the total covers your products and tools only.
+                </p>
+              )}
+
+              {hasEstimate && (
+                <p style={{ margin: "12px 0 0", fontSize: 11, color: "#7A6E65", lineHeight: 1.5 }}>
+                  Some prices are estimates. We confirm the retail price before we buy.
                 </p>
               )}
 

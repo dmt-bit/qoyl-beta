@@ -15,7 +15,19 @@ export async function GET(request: Request, { params }: { params: { id: string }
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   if (!cart) return NextResponse.json({ error: "Cart not found." }, { status: 404 });
 
-  return NextResponse.json({ cart });
+  // The style's name, so checkout can say "Everything needed for your
+  // <style> style match". Only the name is returned, nothing personal.
+  let styleName: string | null = null;
+  if (cart.style_match_id) {
+    const { data: match } = await getSupabaseAdmin()
+      .from("style_matches")
+      .select("detected_style")
+      .eq("id", cart.style_match_id)
+      .maybeSingle();
+    styleName = typeof match?.detected_style === "string" ? match.detected_style : null;
+  }
+
+  return NextResponse.json({ cart, style_name: styleName });
 }
 
 // Marks checkout_status: "shared" (item 5) or "purchased" - a plain

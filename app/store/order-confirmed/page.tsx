@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { readDemoOrder, type DemoOrderSummary } from "@/lib/demoMode";
+import { storeCart } from "@/lib/storeCart";
 
 function OrderConfirmedInner() {
   const params  = useSearchParams();
@@ -14,6 +15,10 @@ function OrderConfirmedInner() {
   useEffect(() => {
     if (isDemo) setDemoOrder(readDemoOrder());
   }, [isDemo]);
+  // The order is placed, so extras added from the store have shipped with it.
+  useEffect(() => {
+    storeCart.clear();
+  }, []);
   const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
 
   async function copyId() {

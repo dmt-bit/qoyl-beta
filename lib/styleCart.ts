@@ -90,6 +90,9 @@ export type CartItem = {
   kit_item?: boolean;
   kit_name?: string | null;
   kit_kind?: "supply" | "tool" | "guide" | "fee";
+  // Added from the store while a look is open (lib/storeCart.ts). Checkout lists
+  // these under "Your extras", apart from the look's bundle.
+  store_extra?: boolean;
   kit_note?: string | null;
   // Fake hair item: warning for the chosen install method on this hair type,
   // plus the type 4 notes when they apply.

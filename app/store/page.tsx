@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useAuth } from "@/lib/auth-context";
+import { storeCart } from "@/lib/storeCart";
 
 type Product = {
   id: string;
@@ -47,12 +48,34 @@ type AddState = "idle" | "adding" | "added" | "error";
 function ProductCard({
   product,
   userId,
+  lookId,
 }: {
   product: Product;
   userId: string | null;
+  // Set when the person came from checkout ("Add something else"): the button
+  // adds to that order instead of the shelf, and no sign-in is needed.
+  lookId: string | null;
 }) {
   const [imgErr, setImgErr] = useState(false);
   const [addState, setAddState] = useState<AddState>("idle");
+
+  function addToOrder() {
+    storeCart.add({
+      product_id: product.id,
+      product_name: product.name,
+      product_type: "product",
+      seller_type: "qoyl_seller",
+      seller_url: "",
+      affiliate_url: null,
+      price_estimate: product.price_usd,
+      compat_score: product.average_score,
+      quantity: 1,
+      status: "pending",
+      image_url: product.image_url,
+    });
+    setAddState("added");
+    setTimeout(() => setAddState("idle"), 1500);
+  }
 
   async function addToShelf() {
     if (!userId) {
@@ -122,11 +145,11 @@ function ProductCard({
           </div>
         </div>
 
-        {/* Add to shelf */}
+        {/* Add to shelf, or to the open order */}
         <button
           type="button"
-          onClick={addToShelf}
-          disabled={addState === "adding" || addState === "added"}
+          onClick={lookId ? addToOrder : addToShelf}
+          disabled={!lookId && (addState === "adding" || addState === "added")}
           className={`mt-2 w-full py-2 font-mono text-[10px] lowercase transition-colors ${
             addState === "added"
               ? "bg-dark/10 text-dark/40 cursor-default"
@@ -135,7 +158,11 @@ function ProductCard({
               : "bg-dark text-cream hover:bg-bronze2"
           }`}
         >
-          {addState === "adding"
+          {lookId
+            ? addState === "added"
+              ? "added to your order ✓"
+              : "add to order"
+            : addState === "adding"
             ? "adding…"
             : addState === "added"
             ? "on your shelf ✓"
@@ -160,6 +187,12 @@ export default function StorePage() {
   const [hasMore, setHasMore] = useState(true);
   const [offset, setOffset] = useState(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // ?look=<id> means the person is adding extras to a Style Match order.
+  const [lookId, setLookId] = useState<string | null>(null);
+  useEffect(() => {
+    setLookId(new URLSearchParams(window.location.search).get("look"));
+  }, []);
 
   const LIMIT = 48;
 
@@ -211,9 +244,13 @@ export default function StorePage() {
       {/* Header */}
       <div className="border-b border-dark/10 bg-white px-6 py-8 sm:py-10">
         <div className="mx-auto max-w-5xl">
-          <h1 className="font-serif text-3xl font-bold lowercase text-dark sm:text-4xl">add to your shelf</h1>
+          <h1 className="font-serif text-3xl font-bold lowercase text-dark sm:text-4xl">
+            {lookId ? "add to your order" : "add to your shelf"}
+          </h1>
           <p className="mt-2 font-mono text-[11px] text-dark/50">
-            search the catalog · add products to your shelf · qoyl fulfills
+            {lookId
+              ? "anything you add ships with your style match"
+              : "search the catalog · add products to your shelf · qoyl fulfills"}
           </p>
         </div>
       </div>
@@ -311,7 +348,7 @@ export default function StorePage() {
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
               {products.map((p) => (
-                <ProductCard key={p.id} product={p} userId={user?.id ?? null} />
+                <ProductCard key={p.id} product={p} userId={user?.id ?? null} lookId={lookId} />
               ))}
             </div>
 
@@ -330,6 +367,17 @@ export default function StorePage() {
           </>
         )}
       </div>
+
+      {lookId && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-[76px] z-[90] flex justify-center px-4 sm:bottom-6">
+          <a
+            href={`/store/checkout?look=${encodeURIComponent(lookId)}`}
+            className="pointer-events-auto bg-dark px-6 py-3 font-sans text-sm font-semibold text-cream shadow-lg transition-colors hover:bg-bronze2"
+          >
+            Back to your order
+          </a>
+        </div>
+      )}
     </div>
   );
 }
