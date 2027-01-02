@@ -1,7 +1,7 @@
 # Style Match Photo Booth: build notes
 
 Branch: `booth-phase1`. Nothing here is deployed. No real emails, charges or production data.
-Last updated: Dec 21, 2026 (per-shot hairstyle added).
+Last updated: Jan 1, 2027 (street mode added).
 
 ## 1. Repo check against brief §2 (commit 8122d0d, Dec 11)
 
@@ -119,6 +119,18 @@ Decisions: the look is applied to each photo right after it's taken (shown durin
 - **Prompt:** built from the style's name plus the description from the `styles` table. [PLACEHOLDER] per-style tuned prompts, tested across straight to coily hair and all ages.
 - **Consent (DRAFT v0.1):** (a1) now reads "Take my photo and show it in the look I picked, so I can get a copy." A vendor note with a [PLACEHOLDER] appears when styling is on. Needs the lawyer.
 - **Checks:** walkthrough 26/26 (waiting screen, retake replaces the shot, 4 originals + 4 styled + strip stored), server rules 26/26, and the failure path returns the original.
+
+## 5c. Street mode (Daily, Jan 1, 2027)
+
+Goal: free strips on the street for social media, run from Daily's phone or iPad with a battery SELPHY.
+
+- `/booth/street` on the photographer's device (paired once with the staff PIN): New guest -> a one-time QR (15 minutes) -> the guest signs up on THEIR phone at `/booth/join/<token>` -> the photographer sees "Ready to shoot" with the look -> 4 shots with the back camera (flip button for the front) -> strip -> Print opens the device's own print menu (AirPrint / Mopria) -> "Done, next guest" wipes and resets.
+- Guest page: 18+ only (under 18 stops with nothing sent), email, consent boxes (a1 required; a2 only when flagged; @clubqoyl posting its own unticked box), and a typed full name as the electronic signature, stored as `booth_consents.signature_name`. Then the 3-tap quiz and one look. Nothing is stored until the last tap.
+- Street sessions are always FREE (a giveaway), so no payment step and no card reader.
+- Printing: new `BOOTH_PRINT_LAYOUT` (default `2up`) puts two strips side by side on one 4x6 sheet, for the kiosk too: the DNP cuts it, the SELPHY is cut by hand. `strip` keeps the old single 2x6 page.
+- New: `booth_street_invites` table (in the migration), `/api/booth/street/{invite,join,styles}`, `lib/booth/sessionOps.ts` (quiz + style shared by kiosk and street).
+- Checks: street walkthrough 13/13 on phone-size screens (guest and photographer), kiosk walkthrough 26/26 and server rules 26/26 still pass.
+- Legal (for the lawyer): the Illinois Right of Publicity Act needs written consent to use someone's identity to promote Qoyl, per use. The @clubqoyl box plus signature is the draft for that. Street peddling rules apply only if strips are sold.
 
 ## 6. Not built yet (Phase 1 remainder)
 

@@ -189,6 +189,67 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
 
 // ── Printing (PrinterAdapter) ────────────────────────────────────────────────
 
+/**
+ * Two copies of the strip side by side on one sheet: a 2x6 strip becomes a
+ * 4x6 sheet. One strip for the guest, one for the strip wall or social.
+ */
+export async function composePrintSheet(strip: string, config: BoothPublicConfig): Promise<{ dataUrl: string; widthIn: number; heightIn: number }> {
+  const { widthIn, heightIn, dpi } = config.strip;
+  if (config.printLayout === "strip") return { dataUrl: strip, widthIn, heightIn };
+  const img = await loadImage(strip);
+  const w = Math.round(widthIn * dpi);
+  const h = Math.round(heightIn * dpi);
+  const c = document.createElement("canvas");
+  c.width = w * 2;
+  c.height = h;
+  const ctx = c.getContext("2d")!;
+  ctx.drawImage(img, 0, 0, w, h);
+  ctx.drawImage(img, w, 0, w, h);
+  const dataUrl = c.toDataURL("image/jpeg", 0.92);
+  c.width = 0;
+  c.height = 0;
+  return { dataUrl, widthIn: widthIn * 2, heightIn };
+}
+
+/**
+ * Opens the device's own print menu (AirPrint on iPhone and iPad, Mopria or
+ * the system print service on Android) with just the sheet on the page.
+ * Must be called from a tap. Used by street mode on a phone or tablet.
+ */
+export function printInPage(sheet: { dataUrl: string; widthIn: number; heightIn: number }): void {
+  const root = document.createElement("div");
+  root.id = "booth-print-root";
+  root.innerHTML = "";
+  const img = document.createElement("img");
+  img.src = sheet.dataUrl;
+  img.alt = "";
+  root.appendChild(img);
+  const style = document.createElement("style");
+  style.textContent = `
+    #booth-print-root { display: none }
+    @media print {
+      @page { size: ${sheet.widthIn}in ${sheet.heightIn}in; margin: 0 }
+      html, body { margin: 0 !important; padding: 0 !important; background: #fff !important }
+      body > *:not(#booth-print-root) { display: none !important }
+      #booth-print-root { display: block !important }
+      #booth-print-root img { display: block; width: ${sheet.widthIn}in; height: ${sheet.heightIn}in }
+    }`;
+  document.head.appendChild(style);
+  document.body.appendChild(root);
+  const cleanup = () => {
+    root.remove();
+    style.remove();
+    window.removeEventListener("afterprint", cleanup);
+  };
+  window.addEventListener("afterprint", cleanup);
+  const go = () => {
+    window.print();
+    setTimeout(cleanup, 60_000);
+  };
+  if (img.complete) go();
+  else img.onload = go;
+}
+
 export interface PrinterAdapter {
   print(stripDataUrl: string, config: BoothPublicConfig): Promise<{ ok: boolean }>;
 }
@@ -199,9 +260,13 @@ export interface PrinterAdapter {
  * [PLACEHOLDER] a driver-specific adapter once the printer is chosen.
  */
 export const browserPrinter: PrinterAdapter = {
-  async print(strip, config) {
+  async print(stripIn, config) {
     try {
-      const { widthIn, heightIn } = config.strip;
+      const sheet = await composePrintSheet(stripIn, config);
+      const strip = sheet.dataUrl;
+      const { widthIn, heightIn } = sheet;
+      // A back page only makes sense for a single strip on a duplex printer.
+      const back = config.printLayout === "strip" ? `<div class="back">${copy.strip.printBack}</div>` : "";
       const frame = document.createElement("iframe");
       frame.style.cssText = "position:fixed;width:0;height:0;border:0;opacity:0";
       document.body.appendChild(frame);
@@ -213,7 +278,7 @@ export const browserPrinter: PrinterAdapter = {
         img { display:block; width:${widthIn}in; height:${heightIn}in }
         .back { width:${widthIn}in; height:${heightIn}in; display:flex; align-items:center; justify-content:center;
                 font: 12pt Helvetica, Arial, sans-serif; page-break-before: always; text-align:center }
-      </style></head><body><img src="${strip}"><div class="back">${copy.strip.printBack}</div></body></html>`);
+      </style></head><body><img src="${strip}">${back}</body></html>`);
       doc.close();
       await new Promise((r) => setTimeout(r, 300));
       frame.contentWindow!.focus();
@@ -240,7 +305,7 @@ export function stopStreams(streams: (MediaStream | null | undefined)[]) {
  * Removes every trace of the guest from this browser, then hard-reloads
  * /booth so no React state, DOM or image buffers survive (brief §3.12).
  */
-export async function wipeAndReload(streams: (MediaStream | null | undefined)[] = []) {
+export async function wipeAndReload(streams: (MediaStream | null | undefined)[] = [], target = "/booth") {
   try {
     stopStreams(streams);
     document.querySelectorAll("canvas").forEach((c) => {
@@ -273,6 +338,6 @@ export async function wipeAndReload(streams: (MediaStream | null | undefined)[] 
         .map((d) => new Promise((r) => { const q = indexedDB.deleteDatabase(d.name!); q.onsuccess = q.onerror = q.onblocked = r; }))
     );
   } finally {
-    window.location.replace("/booth");
+    window.location.replace(target);
   }
 }

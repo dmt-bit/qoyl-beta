@@ -1,5 +1,5 @@
 {
-  "version": "consent-v0.1-DRAFT",
+  "version": "consent-v0.2-DRAFT",
   "status": "DRAFT: for lawyer review. Not approved.",
   "boxes": {
     "a1": {
@@ -28,5 +28,6 @@
     "c": "Share my child's photo with {host}."
   },
   "footer": "You can ask us to delete your photos anytime at hey@qoyl.live. We remove them within [PLACEHOLDER] days.",
-  "vendorNote": "To show your look, your photos are processed by our photo partner. [PLACEHOLDER: partner name and how long they keep photos, after the BIPA review]"
+  "vendorNote": "To show your look, your photos are processed by our photo partner. [PLACEHOLDER: partner name and how long they keep photos, after the BIPA review]",
+  "streetNote": "Street strips are free. Only photos of people who tick the @clubqoyl box may be posted, and only as they agreed."
 }

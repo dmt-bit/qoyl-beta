@@ -19,6 +19,8 @@ export default function Camera({
   countdownSeconds,
   styleName,
   stylize,
+  facing = "user",
+  allowFlip = false,
   onStream,
   onDone,
 }: {
@@ -26,6 +28,9 @@ export default function Camera({
   retakesPerShot: number;
   countdownSeconds: number;
   styleName: string;
+  /** "environment" = the back camera (street mode: you point it at the guest). */
+  facing?: "user" | "environment";
+  allowFlip?: boolean;
   /** Sends one shot to the server; resolves with the shot in the chosen hairstyle. */
   stylize: (frameIndex: number, dataUrl: string) => Promise<{ dataUrl: string; failed: boolean }>;
   onStream: (s: MediaStream | null) => void;
@@ -41,6 +46,8 @@ export default function Camera({
   const [shotIndex, setShotIndex] = useState(0);
   const [retakesLeft, setRetakesLeft] = useState(retakesPerShot);
   const [flash, setFlash] = useState(false);
+  const [facingMode, setFacingMode] = useState<"user" | "environment">(facing);
+  const mirror = facingMode === "user";
   const [applying, setApplying] = useState(false);
   const [styleFailed, setStyleFailed] = useState(false);
   const originalRef = useRef<string | null>(null);
@@ -62,9 +69,10 @@ export default function Camera({
   const open = useCallback(async () => {
     setError(false);
     try {
-      const deviceId = localStorage.getItem(CAMERA_KEY) || undefined;
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      const deviceId = facingMode === "user" ? localStorage.getItem(CAMERA_KEY) || undefined : undefined;
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: deviceId ? { deviceId: { exact: deviceId } } : { width: { ideal: 1920 }, height: { ideal: 1440 }, facingMode: "user" },
+        video: deviceId ? { deviceId: { exact: deviceId } } : { width: { ideal: 1920 }, height: { ideal: 1440 }, facingMode },
         audio: false,
       });
       streamRef.current = stream;
@@ -77,7 +85,7 @@ export default function Camera({
     } catch {
       setError(true);
     }
-  }, [onStream]);
+  }, [onStream, facingMode]);
 
   useEffect(() => {
     open();
@@ -103,15 +111,17 @@ export default function Camera({
     c.width = Math.round(sw);
     c.height = Math.round(sh);
     const ctx = c.getContext("2d")!;
-    // Mirror so the photo matches what the guest saw in the preview.
-    ctx.translate(c.width, 0);
-    ctx.scale(-1, 1);
+    // Front camera: mirror so the photo matches what the guest saw.
+    if (mirror) {
+      ctx.translate(c.width, 0);
+      ctx.scale(-1, 1);
+    }
     ctx.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, c.width, c.height);
     const url = c.toDataURL("image/jpeg", 0.9);
     c.width = 0;
     c.height = 0;
     return url;
-  }, []);
+  }, [mirror]);
 
   const runCountdown = useCallback(() => {
     let n = countdownSeconds;
@@ -173,7 +183,7 @@ export default function Camera({
   return (
     <div className="flex flex-col items-center gap-6 w-full">
       <div className="relative w-full max-w-4xl aspect-[4/3] rounded-3xl overflow-hidden bg-black">
-        <video ref={videoRef} playsInline muted className="absolute inset-0 w-full h-full object-cover -scale-x-100" />
+        <video ref={videoRef} playsInline muted className={`absolute inset-0 w-full h-full object-cover ${mirror ? "-scale-x-100" : ""}`} />
         {review && <img src={review} alt="Your last shot" className={`absolute inset-0 w-full h-full object-cover transition ${applying ? "blur-sm brightness-75" : ""}`} />}
         {applying && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
@@ -187,6 +197,16 @@ export default function Camera({
           </div>
         )}
         {flash && <div className="absolute inset-0 bg-white" />}
+        {allowFlip && !started && (
+          <button
+            type="button"
+            aria-label="Switch camera"
+            onClick={() => setFacingMode((f) => (f === "user" ? "environment" : "user"))}
+            className="absolute top-4 right-4 h-12 w-12 rounded-full bg-dark/70 flex items-center justify-center"
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h3l2-2h6l2 2h3v12H4z" /><path d="M9 13a3 3 0 0 0 5.2 2M15 11a3 3 0 0 0-5.2-2" /></svg>
+          </button>
+        )}
         {started && (
           <div className="absolute top-4 left-4 rounded-full bg-dark/70 px-4 py-2 text-xl">
             {fmt(copy.capture.shotOf, { n: shotIndex + 1, total: shots })}

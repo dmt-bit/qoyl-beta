@@ -39,6 +39,11 @@ export interface BoothPublicConfig {
   photoToStyleMatch: boolean;
   /** True when each shot comes back in the chosen hairstyle (BOOTH_TRYON=fal or simulated). */
   liveTryOn: boolean;
+  /**
+   * "2up": two strips side by side on one sheet (4x6 for 2x6 strips), cut by
+   * the printer (DNP) or by hand (SELPHY). "strip": one strip-sized page.
+   */
+  printLayout: "2up" | "strip";
 }
 
 export const boothFlags = {
@@ -79,6 +84,7 @@ export function boothPublicConfig(): BoothPublicConfig {
     hostName: process.env.BOOTH_HOST_NAME || "",
     photoToStyleMatch: boothFlags.photoToStyleMatch(),
     liveTryOn: process.env.BOOTH_TRYON === "fal" || process.env.BOOTH_TRYON === "simulated",
+    printLayout: process.env.BOOTH_PRINT_LAYOUT === "strip" ? "strip" : "2up",
   };
 }
 

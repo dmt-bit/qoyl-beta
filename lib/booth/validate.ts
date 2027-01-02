@@ -16,6 +16,8 @@ export function isValidEmail(raw: string): boolean {
 export interface ConsentRules {
   photoToStyleMatchEnabled: boolean;
   hostSharingEnabled: boolean;
+  /** Street mode: adults only, and a typed-name signature is required. */
+  adultsOnlyWithSignature?: boolean;
 }
 
 /**
@@ -37,6 +39,13 @@ export function sanitizeConsent(
     c: rules.hostSharingEnabled ? !!input.c : false,
     isMinor: !!input.isMinor,
   };
+
+  if (rules.adultsOnlyWithSignature) {
+    if (input.isMinor) return { ok: false, error: "adults_only" };
+    const sig = (input.signatureName ?? "").trim().replace(/\s+/g, " ");
+    if (sig.length < 3 || !sig.includes(" ")) return { ok: false, error: "signature_required" };
+    consent.signatureName = sig.slice(0, 120);
+  }
 
   if (consent.isMinor) {
     const name = (input.guardianName ?? "").trim();

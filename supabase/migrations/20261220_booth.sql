@@ -54,6 +54,7 @@ create table if not exists booth_consents (
   is_minor boolean not null default false,
   guardian_name text,
   guardian_relationship text,
+  signature_name text,                   -- street mode: typed full name as electronic signature
   consented_at timestamptz not null default now(),
   constraint minor_needs_guardian check (not is_minor or (guardian_name is not null and guardian_relationship is not null)),
   constraint no_social_for_minors check (not (is_minor and b))
@@ -134,6 +135,18 @@ create table if not exists style_match_jobs (
   created_at timestamptz not null default now()
 );
 
+-- Street mode: the QR the photographer shows. The guest signs up on their
+-- own phone through it, once, within a few minutes.
+create table if not exists booth_street_invites (
+  id uuid primary key default gen_random_uuid(),
+  kiosk_id text not null,
+  token_hash text not null unique,
+  expires_at timestamptz not null,
+  session_id uuid references booth_sessions(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+alter table booth_street_invites enable row level security;
 alter table booth_events      enable row level security;
 alter table booth_sessions    enable row level security;
 alter table booth_consents    enable row level security;

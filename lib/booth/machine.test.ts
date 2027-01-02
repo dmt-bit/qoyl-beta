@@ -117,3 +117,16 @@ test("email validation", () => {
   assert.equal(isValidEmail("guest@example"), false);
   assert.equal(isValidEmail("guest example.com"), false);
 });
+
+test("street mode: adults only, typed full-name signature required", () => {
+  const rules = { photoToStyleMatchEnabled: false, hostSharingEnabled: false, adultsOnlyWithSignature: true };
+  assert.equal(sanitizeConsent({ ...adultConsent, isMinor: true, signatureName: "Pat Doe" }, rules).ok, false);
+  assert.equal(sanitizeConsent({ ...adultConsent }, rules).ok, false);
+  assert.equal(sanitizeConsent({ ...adultConsent, signatureName: "Pat" }, rules).ok, false);
+  const r = sanitizeConsent({ ...adultConsent, b: true, signatureName: "  Pat   Doe " }, rules);
+  assert.equal(r.ok, true);
+  if (r.ok) {
+    assert.equal(r.consent.signatureName, "Pat Doe");
+    assert.equal(r.consent.b, true, "adults may opt in to social posting");
+  }
+});

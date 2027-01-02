@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { bad, loadActiveSession, readJson, requireKiosk } from "@/lib/booth/server";
-import { getBoothStore } from "@/lib/booth/store";
+import { applyStyle } from "@/lib/booth/sessionOps";
 
 // One hairstyle per strip.
 export async function POST(req: Request) {
@@ -9,13 +9,7 @@ export async function POST(req: Request) {
   const body = await readJson<{ sessionId?: string; styleId?: string }>(req);
   const session = await loadActiveSession(body?.sessionId, gate.kioskId);
   if (!session) return bad("session_not_found", 404);
-  const store = getBoothStore();
-  const style = (await store.listStyles()).find((s) => s.id === body?.styleId);
+  const style = await applyStyle(session.id, String(body?.styleId ?? ""));
   if (!style) return bad("unknown_style");
-  await store.updateSession(session.id, {
-    chosenStyleId: style.id,
-    chosenStyleName: style.name,
-    status: "style_chosen",
-  });
   return NextResponse.json({ ok: true });
 }

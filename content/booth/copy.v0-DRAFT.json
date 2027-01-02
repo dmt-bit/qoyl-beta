@@ -82,5 +82,37 @@
   "disclosure": {
     "cart": "Qoyl earns a fee on Style Match cart orders, and some links are affiliate links. Neither ever changes a match rating.",
     "fulfillmentFee": "A 10% fulfillment fee applies to Style Match cart orders. [OPEN DECISION: who pays it]"
+  },
+  "street": {
+    "newGuest": "New guest",
+    "scanTitle": "Scan to get your free strip",
+    "scanBody": "Sign up on your phone, pick a look, then strike a pose.",
+    "waiting": "Waiting for them to finish on their phone…",
+    "expired": "That code expired. Make a new one.",
+    "ready": "Ready to shoot",
+    "lookLabel": "Their look",
+    "start": "Start shooting",
+    "making": "Making the strip…",
+    "print": "Print strip",
+    "printHelp": "Pick the SELPHY in your phone's print menu. Paper size 4x6 (postcard), no margins. Cut down the middle for two strips.",
+    "emailed": "Digital strip sent to {email}.",
+    "next": "Done, next guest",
+    "cancel": "Cancel"
+  },
+  "join": {
+    "hello": "Free photo strip from Qoyl",
+    "intro": "Pick a hairstyle, pose for four shots, and take home a printed strip. We'll email you the digital one too.",
+    "adultCheck": "I'm 18 or older",
+    "adultsOnly": "Street strips are for adults only right now. Thanks for stopping by!",
+    "emailLabel": "Your email",
+    "emailHelp": "Your digital strip and your Style Match go here.",
+    "signatureLabel": "Type your full name to sign",
+    "signatureHelp": "Your typed name is your signature on the boxes you ticked above.",
+    "continue": "Continue",
+    "submit": "I'm ready",
+    "done": "You're all set!",
+    "doneBody": "Show the photographer your screen. Your look: {style}",
+    "expired": "This code has expired. Ask the photographer for a new one.",
+    "error": "Something went wrong. Check your details and try again."
   }
 }

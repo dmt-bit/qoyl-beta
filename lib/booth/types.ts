@@ -32,6 +32,8 @@ export interface ConsentInput {
   guardianName?: string;
   guardianRelationship?: string;
   guardianConfirmed?: boolean;
+  /** Typed full name, used as the guest's electronic signature (street mode). */
+  signatureName?: string;
 }
 
 export interface BoothStyle {

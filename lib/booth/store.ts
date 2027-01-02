@@ -53,6 +53,14 @@ export interface ClaimRow {
   claimedAt: string | null;
 }
 
+/** A street-mode sign-up link: shown as a QR on the photographer's device, used once by the guest. */
+export interface InviteRow {
+  id: string;
+  kioskId: string;
+  expiresAt: string;
+  sessionId: string | null;
+}
+
 export interface BoothStore {
   // sessions
   createSession(s: Omit<BoothSession, "id" | "createdAt" | "completedAt">): Promise<BoothSession>;
@@ -85,6 +93,12 @@ export interface BoothStore {
   createClaim(sessionId: string, expiresAt: string, purpose: ClaimPurpose): Promise<string>;
   findClaim(token: string): Promise<ClaimRow | null>;
   markClaimed(token: string): Promise<void>;
+  // street-mode invites
+  createInvite(kioskId: string, expiresAt: string): Promise<{ id: string; token: string }>;
+  getInvite(id: string): Promise<InviteRow | null>;
+  findInviteByToken(token: string): Promise<InviteRow | null>;
+  /** Links the invite to its session. False if it was already used. */
+  completeInvite(id: string, sessionId: string): Promise<boolean>;
   // styles
   listStyles(): Promise<BoothStyle[]>;
   // deletion (brief §7.9): everything tied to the session
@@ -116,6 +130,7 @@ interface MemoryDb {
   outbox: (BoothEmail & { id: string; createdAt: string })[];
   claims: Map<string, ClaimRow>;
   profiles: Map<string, { id: string; email: string; userId: string | null }>;
+  invites: Map<string, InviteRow & { tokenHash: string }>;
 }
 
 const g = globalThis as unknown as { __boothMemoryDb?: MemoryDb };
@@ -132,6 +147,7 @@ export function memoryDb(): MemoryDb {
       outbox: [],
       claims: new Map(),
       profiles: new Map(),
+      invites: new Map(),
     };
   }
   return g.__boothMemoryDb;
@@ -243,6 +259,28 @@ class MemoryBoothStore implements BoothStore {
     const c = this.db.claims.get(hashToken(token));
     if (c && !c.claimedAt) c.claimedAt = new Date().toISOString();
   }
+  async createInvite(kioskId: string, expiresAt: string) {
+    const id = randomUUID();
+    const token = randomBytes(18).toString("base64url");
+    this.db.invites.set(id, { id, kioskId, expiresAt, sessionId: null, tokenHash: hashToken(token) });
+    return { id, token };
+  }
+  async getInvite(id: string) {
+    const i = this.db.invites.get(id);
+    return i ? { id: i.id, kioskId: i.kioskId, expiresAt: i.expiresAt, sessionId: i.sessionId } : null;
+  }
+  async findInviteByToken(token: string) {
+    const h = hashToken(token);
+    for (const i of Array.from(this.db.invites.values()))
+      if (i.tokenHash === h) return { id: i.id, kioskId: i.kioskId, expiresAt: i.expiresAt, sessionId: i.sessionId };
+    return null;
+  }
+  async completeInvite(id: string, sessionId: string) {
+    const i = this.db.invites.get(id);
+    if (!i || i.sessionId) return false;
+    i.sessionId = sessionId;
+    return true;
+  }
   async listStyles() {
     return SAMPLE_STYLES;
   }
@@ -350,6 +388,7 @@ class SupabaseBoothStore implements BoothStore {
         is_minor: c.isMinor,
         guardian_name: c.guardianName ?? null,
         guardian_relationship: c.guardianRelationship ?? null,
+        signature_name: c.signatureName ?? null,
       })
     );
   }
@@ -362,6 +401,7 @@ class SupabaseBoothStore implements BoothStore {
       a1: !!r.a1, a2: !!r.a2, b: !!r.b, c: !!r.c, isMinor: !!r.is_minor,
       guardianName: (r.guardian_name as string) ?? undefined,
       guardianRelationship: (r.guardian_relationship as string) ?? undefined,
+      signatureName: (r.signature_name as string) ?? undefined,
       version: r.consent_version as string,
     };
   }
@@ -520,6 +560,42 @@ class SupabaseBoothStore implements BoothStore {
   async markClaimed(token: string) {
     const db = await this.db();
     await db.from("booth_claims").update({ claimed_at: new Date().toISOString() }).eq("token_hash", hashToken(token)).is("claimed_at", null);
+  }
+  async createInvite(kioskId: string, expiresAt: string) {
+    const db = await this.db();
+    const token = randomBytes(18).toString("base64url");
+    const data = SupabaseBoothStore.check(
+      await db
+        .from("booth_street_invites")
+        .insert({ kiosk_id: kioskId, token_hash: hashToken(token), expires_at: expiresAt })
+        .select("id")
+        .single()
+    );
+    return { id: (data as Row).id as string, token };
+  }
+  private static toInvite(r: Row): InviteRow {
+    return { id: r.id as string, kioskId: r.kiosk_id as string, expiresAt: r.expires_at as string, sessionId: (r.session_id as string) ?? null };
+  }
+  async getInvite(id: string) {
+    const db = await this.db();
+    const { data } = await db.from("booth_street_invites").select("*").eq("id", id).maybeSingle();
+    return data ? SupabaseBoothStore.toInvite(data as Row) : null;
+  }
+  async findInviteByToken(token: string) {
+    const db = await this.db();
+    const { data } = await db.from("booth_street_invites").select("*").eq("token_hash", hashToken(token)).maybeSingle();
+    return data ? SupabaseBoothStore.toInvite(data as Row) : null;
+  }
+  async completeInvite(id: string, sessionId: string) {
+    const db = await this.db();
+    // Only an unused invite is updated, so two submits can't both win.
+    const { data } = await db
+      .from("booth_street_invites")
+      .update({ session_id: sessionId })
+      .eq("id", id)
+      .is("session_id", null)
+      .select("id");
+    return !!data && data.length === 1;
   }
   async listStyles() {
     const db = await this.db();
