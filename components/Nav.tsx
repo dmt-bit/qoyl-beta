@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
@@ -285,7 +285,7 @@ function BottomNav({
   const searchActive = pathname.startsWith("/search");
   const styleActive = pathname.startsWith("/style-match");
   const shelfActive = pathname.startsWith("/dashboard");
-  const feedActive = pathname === "/";
+  const feedActive = pathname.startsWith("/posts");
   const storeActive = pathname.startsWith("/store");
 
   void user;
@@ -298,8 +298,8 @@ function BottomNav({
       style={{ height: "calc(60px + env(safe-area-inset-bottom))", paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <BottomNavTab
-        href="/"
-        label="Home"
+        href="/posts"
+        label="Feed"
         active={feedActive}
         icon={<HouseIcon size={20} className={`shrink-0 ${feedActive ? BOTTOM_NAV_ACTIVE : BOTTOM_NAV_INACTIVE}`} />}
       />
@@ -506,27 +506,46 @@ export default function Nav() {
           </Link>
 
           <ul className="flex items-center gap-6">
-            <li className="shrink-0">
-              <Link
-                href="/search"
-                className="whitespace-nowrap bg-bronze px-4 py-2 text-sm font-semibold text-cream transition-colors hover:bg-bronze2"
-              >
-                Search a Product
-              </Link>
-            </li>
+            {/* Style Match is the product we lead with, so it is the one
+                filled button here; everything else is a quiet text link. */}
             {buildDesktopCenterLinks(hasProfile).map((link) => (
-              <li key={link.href} className="shrink-0">
-                <Link
-                  href={link.href}
-                  className={`whitespace-nowrap px-3 py-1.5 text-sm font-medium transition-colors ${
-                    isLinkActive(pathname, link.href)
-                      ? "bg-dark text-cream"
-                      : "text-dark/70 hover:text-dark"
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              </li>
+              <Fragment key={link.href}>
+                <li className="shrink-0">
+                  {link.href === "/style-match" ? (
+                    <Link
+                      href={link.href}
+                      className="whitespace-nowrap bg-bronze px-4 py-2 text-sm font-semibold text-cream transition-colors hover:bg-bronze2"
+                    >
+                      {link.label}
+                    </Link>
+                  ) : (
+                    <Link
+                      href={link.href}
+                      className={`whitespace-nowrap px-3 py-1.5 text-sm font-medium transition-colors ${
+                        isLinkActive(pathname, link.href)
+                          ? "bg-dark text-cream"
+                          : "text-dark/70 hover:text-dark"
+                      }`}
+                    >
+                      {link.label}
+                    </Link>
+                  )}
+                </li>
+                {link.href === "/style-match" && (
+                  <li className="shrink-0">
+                    <Link
+                      href="/search"
+                      className={`whitespace-nowrap px-3 py-1.5 text-sm font-medium transition-colors ${
+                        isLinkActive(pathname, "/search")
+                          ? "bg-dark text-cream"
+                          : "text-dark/70 hover:text-dark"
+                      }`}
+                    >
+                      Search a Product
+                    </Link>
+                  </li>
+                )}
+              </Fragment>
             ))}
           </ul>
 

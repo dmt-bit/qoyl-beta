@@ -67,8 +67,8 @@ const dmSans = localFont({
 // Installable as a home screen app (see public/manifest.json). The icon is
 // the black "q" tile from public/icons/icon.svg.
 export const metadata: Metadata = {
-  title: "Qoyl",
-  description: "Personalized hair care for every texture.",
+  title: "Qoyl Style Match",
+  description: "Try on a hairstyle and get everything you need to get the look.",
   manifest: "/manifest.json",
   icons: {
     icon: "/icons/icon-192.png",

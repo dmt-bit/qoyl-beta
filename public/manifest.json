@@ -1,8 +1,8 @@
 {
   "name": "Qoyl",
   "short_name": "Qoyl",
-  "description": "hair intelligence — score any product for your hair type",
-  "start_url": "/",
+  "description": "Try on a hairstyle and get everything you need to get the look.",
+  "start_url": "/style-match",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#0a0a0a",

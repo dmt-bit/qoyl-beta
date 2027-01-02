@@ -1,27 +1,9 @@
-import EventStrip, { getNextPublishedEvent } from "@/components/EventStrip";
-import HeroCollage from "@/components/HeroCollage";
-import HomeFooterSection from "@/components/HomeFooterSection";
-import HomeSearchStrip from "@/components/HomeSearchStrip";
-import AuthRedirect from "@/components/AuthRedirect";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-export default async function Home() {
-  const event = await getNextPublishedEvent();
-
-  return (
-    <>
-      {/* Logged-in users go straight to their dashboard. */}
-      <AuthRedirect to="/dashboard" />
-
-      {event && <EventStrip event={event} />}
-
-      <HeroCollage hasEventStrip={Boolean(event)} />
-      <HomeSearchStrip />
-
-      <div className="pb-[54px] sm:pb-0">
-        <HomeFooterSection />
-      </div>
-    </>
-  );
+// qoyl.live leads with Style Match. The live redirect is in next.config.mjs
+// (it keeps query strings and runs before the page renders); this is the
+// fallback if that rule is ever removed. The previous home page (hero
+// collage, search strip, events strip, footer section) is in git history.
+export default function Home() {
+  redirect("/style-match");
 }

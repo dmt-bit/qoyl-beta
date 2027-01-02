@@ -13,6 +13,14 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // Style Match is the front door. Temporary (307) on purpose so the
+      // home page can come back later; query strings such as utm tags pass
+      // through to the destination.
+      {
+        source: "/",
+        destination: "/style-match",
+        permanent: false,
+      },
       {
         source: "/business",
         destination: "https://qoyl-business-nine.vercel.app",
